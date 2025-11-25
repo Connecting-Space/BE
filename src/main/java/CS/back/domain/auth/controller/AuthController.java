@@ -1,0 +1,151 @@
+package CS.back.domain.auth.controller;
+
+import CS.back.domain.auth.dto.LoginRequestDto;
+import CS.back.domain.auth.dto.LoginResponseDto;
+import CS.back.domain.auth.dto.LoginResult;
+import CS.back.domain.auth.service.AuthService;
+import CS.back.global.exception.ApiException;
+import CS.back.global.response.ApiResponse;
+import CS.back.global.response.ErrorCode;
+import CS.back.global.response.SuccessCode;
+import CS.back.global.security.JwtTokenProvider;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+@Slf4j
+public class AuthController {
+
+    private final AuthService authService;
+    private final JwtTokenProvider jwtTokenProvider;
+
+    // 사용자 로그인
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<LoginResponseDto>> login(
+            @Valid @RequestBody LoginRequestDto request,
+            HttpServletResponse response
+    ) {
+        log.info("사용자 로그인 요청: email={}", request.getEmail());
+
+        LoginResult result = authService.login(request);
+        String accessToken = result.getAccessToken();
+        String refreshToken = result.getRefreshToken();
+
+        // Access Token 쿠키 생성
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)
+                .httpOnly(true)
+                .secure(false) // 개발환경, 배포 시 true
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(60 * 60) // 1시간
+                .build();
+
+        // Refresh Token 쿠키 생성
+        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
+                .httpOnly(true)
+                .secure(false) // 개발환경, 배포 시 true
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(7 * 24 * 60 * 60) // 7일
+                .build();
+
+        // 쿠키 헤더에 추가
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+
+        // 응답에는 사용자 정보만 포함
+        return ApiResponse.toResponseEntity(SuccessCode.OK, result.getUserInfo());
+    }
+
+    // 사용자 로그아웃
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<String>> logout(HttpServletResponse response) {
+        log.info("사용자 로그아웃 요청");
+
+        // 서비스에서 로그아웃 처리
+        String logoutMessage = authService.logout();
+
+        // Access Token 쿠키 삭제
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", "")
+                .httpOnly(true)
+                .secure(false)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+
+        // Refresh Token 쿠키 삭제
+        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", "")
+                .httpOnly(true)
+                .secure(false)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+
+        // 쿠키 헤더에 추가
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+
+        return ApiResponse.toResponseEntity(SuccessCode.OK, logoutMessage);
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<String>> refreshToken(
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
+        log.info("Access Token 재발급 요청");
+
+        // Refresh Token 추출
+        String refreshToken = jwtTokenProvider.resolveRefreshTokenFromCookie(request);
+
+        // Refresh Token 존재 여부 검증
+        if (refreshToken == null) {
+            throw new ApiException(ErrorCode.MISSING_JWT_TOKEN, "Refresh Token이 없습니다.");
+        }
+
+        // Refresh Token 유효성 검증
+        if (!jwtTokenProvider.validateToken(refreshToken)) {
+            throw new ApiException(ErrorCode.INVALID_JWT_TOKEN, "유효하지 않은 Refresh Token입니다.");
+        }
+
+        // Refresh Token인지 확인
+        if (!jwtTokenProvider.isRefreshToken(refreshToken)) {
+            throw new ApiException(ErrorCode.INVALID_JWT_TOKEN, "Refresh Token이 아닙니다.");
+        }
+
+        // Refresh Token에서 사용자 ID 추출
+        Long userId = jwtTokenProvider.getMemberIdFromToken(refreshToken);
+
+        // 새로운 Access Token 생성 (사용자 정보 조회)
+        String newAccessToken = authService.refreshAccessToken(userId);
+
+        // 새로운 Access Token 쿠키 생성
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", newAccessToken)
+                .httpOnly(true)
+                .secure(false)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(60 * 60) // 1시간
+                .build();
+
+        // 쿠키 헤더에 추가
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
+
+        return ApiResponse.toResponseEntity(SuccessCode.OK, "Access Token이 재발급되었습니다.");
+    }
+
+}
