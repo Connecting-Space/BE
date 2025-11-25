@@ -1,0 +1,141 @@
+package CS.back.domain.event.service;
+
+import CS.back.domain.event.dto.EventRoleDto;
+import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventRole;
+import CS.back.domain.event.entity.EventRoleId;
+import CS.back.domain.event.entity.EventRoleType;
+import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.member.entity.Member;
+import CS.back.domain.member.repository.MemberRepository;
+import CS.back.global.exception.ApiException;
+import CS.back.global.response.ErrorCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class EventRoleServiceImpl implements EventRoleService {
+
+    private final EventRoleRepository eventRoleRepository;
+    private final EventRepository eventRepository;
+    private final MemberRepository memberRepository;
+
+    @Override
+    @Transactional
+    public EventRole assignRole(Long operatorMemberId, Long eventId, Long targetMemberId, String role) {
+        // operator 존재 확인 (간단 체크)
+        if (!memberRepository.existsById(operatorMemberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+
+        Member target = memberRepository.findById(targetMemberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
+
+        EventRoleType type;
+        try {
+            type = EventRoleType.valueOf(role);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Invalid role: " + role);
+        }
+
+        EventRoleId id = new EventRoleId(targetMemberId, eventId);
+        if (eventRoleRepository.existsById(id)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Role already assigned");
+        }
+
+        EventRole er = EventRole.of(target, event, type);
+        return eventRoleRepository.save(er);
+    }
+
+    @Override
+    @Transactional
+    public EventRole changeRole(Long operatorMemberId, Long eventId, Long targetMemberId, String role) {
+        if (!memberRepository.existsById(operatorMemberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+
+        EventRoleId id = new EventRoleId(targetMemberId, eventId);
+        EventRole er = eventRoleRepository.findById(id)
+                .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Role not found"));
+
+        EventRoleType type;
+        try {
+            type = EventRoleType.valueOf(role);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Invalid role: " + role);
+        }
+
+        er.setRole(type);
+        return eventRoleRepository.save(er);
+    }
+
+    @Override
+    @Transactional
+    public void removeRole(Long operatorMemberId, Long eventId, Long targetMemberId) {
+        if (!memberRepository.existsById(operatorMemberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+
+        EventRoleId id = new EventRoleId(targetMemberId, eventId);
+        EventRole er = eventRoleRepository.findById(id)
+                .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Role not found"));
+
+        // 양방향 해제
+        if (er.getEvent() != null) er.getEvent().removeEventRole(er);
+        if (er.getMember() != null) er.getMember().removeEventRole(er);
+
+        eventRoleRepository.delete(er);
+    }
+
+    @Override
+    public List<EventRoleDto> getRolesByEvent(Long eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
+
+        return event.getEventRoles().stream()
+                .map(r -> new EventRoleDto(r.getMember().getId(), eventId, r.getRole()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<EventRoleDto> getRolesByMember(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        return member.getEventRoles().stream()
+                .map(r -> new EventRoleDto(memberId, r.getEvent().getId(), r.getRole()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public boolean hasOrganizerRole(Long memberId, Long eventId) {
+        EventRoleId id = new EventRoleId(memberId, eventId);
+        return eventRoleRepository.findById(id)
+                .map(er -> er.getRole() == EventRoleType.ORGANIZER)
+                .orElse(false);
+    }
+
+    @Override
+    public boolean hasStaffRole(Long memberId, Long eventId) {
+        EventRoleId id = new EventRoleId(memberId, eventId);
+        return eventRoleRepository.findById(id)
+                .map(er -> er.getRole() == EventRoleType.STAFF)
+                .orElse(false);
+    }
+
+    @Override
+    public boolean hasAnyRole(Long memberId, Long eventId) {
+        EventRoleId id = new EventRoleId(memberId, eventId);
+        return eventRoleRepository.existsById(id);
+    }
+}

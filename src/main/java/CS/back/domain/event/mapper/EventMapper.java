@@ -1,0 +1,35 @@
+package CS.back.domain.event.mapper;
+
+import CS.back.domain.event.dto.CreateRequestDto;
+import CS.back.domain.event.dto.EventResponseDto;
+import CS.back.domain.event.entity.Event;
+import lombok.experimental.UtilityClass;
+
+@UtilityClass
+public class EventMapper {
+
+    public static Event toEntity(CreateRequestDto requestDto, String eventImageUrl) {
+        Event event = new Event();
+        event.setTitle(requestDto.getTitle());
+        event.setDescription(requestDto.getDescription());
+        event.setStartDate(requestDto.getStartDate());
+        event.setEndDate(requestDto.getEndDate());
+        event.setLocation(requestDto.getLocation());
+        event.setStatus(requestDto.getStatus());
+        event.setTitleImage(eventImageUrl);
+        return event;
+    }
+
+    public static EventResponseDto toResponseDto(Event event) {
+        EventResponseDto dto = new EventResponseDto();
+        dto.setId(event.getId());
+        dto.setTitle(event.getTitle());
+        dto.setDescription(event.getDescription());
+        dto.setStartDate(event.getStartDate());
+        dto.setEndDate(event.getEndDate());
+        dto.setStatus(event.getStatus());
+        dto.setLocation(event.getLocation());
+        dto.setTitleImage(event.getTitleImage());
+        return dto;
+    }
+}
