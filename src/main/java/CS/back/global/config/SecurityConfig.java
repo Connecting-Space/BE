@@ -6,8 +6,10 @@ import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -15,6 +17,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+@EnableMethodSecurity
 @Configuration
 @RequiredArgsConstructor
 public class SecurityConfig {
@@ -31,12 +34,40 @@ public class SecurityConfig {
                         .sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS)
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/swagger-resources/**"
+                        ).permitAll()
                         .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/members/check-email").permitAll()
                         .requestMatchers("/api/members/signup").permitAll()
+                        .requestMatchers("/api/members/admin/signup").permitAll()
+                        .requestMatchers("/api/members/temp-password").permitAll()
+                        .requestMatchers("/api/members/email-verification/send").permitAll()
+                        .requestMatchers("/api/members/email-verification/verify").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/login").permitAll()
-                        .requestMatchers("/api/users/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/events/**").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/events/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/events/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/events/**").authenticated()
+                        // -- -- // -- //
+                        .requestMatchers(HttpMethod.GET, "/api/booths/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/booths/**").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/booths/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/booths/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/booths/**").authenticated()
+                        // -- -- // -- //
+                        .requestMatchers(HttpMethod.GET, "/api/boards/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/boards/**").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/boards/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/boards/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/boards/**").authenticated()
+
+
+
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

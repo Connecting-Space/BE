@@ -1,0 +1,43 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+  data:
+    mongodb:
+      uri: ${CS_MONGO_URI}
+      database: cs
+
+  mail:
+    host: smtp.naver.com          # 네이버 SMTP 서버 주소
+    port: 465                     # 네이버 SMTP 포트 번호
+    username: ${EMAIL_USERNAME}  # 네이버 이메일
+    password: ${EMAIL_PASSWORD}        # 네이버 비밀번호
+    properties:
+      mail:
+        smtp:
+          auth: true              # 사용자 인증 여부
+          ssl:
+            enable: true
+            trust: smtp.naver.com
+aws:
+  access-key: ${AWS_ACCESS_KEY}
+  secret-key: ${AWS_SECRET_ACCESS_KEY}
+  region: ap-northeast-2
+  s3-bucket: ${S3_BUCKET_NAME}
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 36000000  # Access Token 만료 시간 (1시간)
+  refresh-expiration: 604800000  # Refresh Token 만료 시간 (7일)

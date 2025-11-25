@@ -35,7 +35,16 @@ public enum ErrorCode {
     NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "NOTICE4041", "존재하지 않는 공지사항입니다."),
 
     POST_NOT_FOUND(HttpStatus.NOT_FOUND, "POST4041", "존재하지 않는 게시글입니다."),
-    VIDEO_NOT_FOUND(HttpStatus.NOT_FOUND, "VIDEO4041", "존재하지 않는 영상입니다.");
+    VIDEO_NOT_FOUND(HttpStatus.NOT_FOUND, "VIDEO4041", "존재하지 않는 영상입니다."),
+
+    BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "ENTITY4041", "존재하지 않는 게시글입니다."),
+    BOARD_DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ENTITY4042", "존재하지 않는 게시글 내용입니다."),
+
+    EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "EVENT4041", "존재하지 않는 이벤트입니다."),
+
+    BOOTH_NOT_FOUND(HttpStatus.NOT_FOUND, "BOOTH4041", "존재하지 않는 부스입니다."),
+
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "400", "잘못된 요청입니다.");
 
 
 
