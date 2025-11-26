@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,6 +18,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
 
+//    private static final List<String> EXCLUDE_URLS = List.of(
+//            "/api/anon-likes",
+//            "/api/anon-comments",
+//            "/api/anon-ratings"
+//    );
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -25,6 +32,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
 
         String requestURI = request.getRequestURI();
+//
+//        // permitAll 경로는 JWT 검사 스킵
+//        if (EXCLUDE_URLS.stream().anyMatch(requestURI::startsWith)) {
+//            filterChain.doFilter(request, response);
+//            return;
+//        }
+
         String method = request.getMethod();
 
         System.out.println("=== JWT Filter 실행 ===");

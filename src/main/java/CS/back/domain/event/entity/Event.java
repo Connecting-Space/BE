@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Getter
@@ -65,19 +66,19 @@ public class Event extends BaseEntity {
     private String location;
 
     @Column(name = "viewCount")
-    private Integer viewCount;
+    private Integer viewCount = 0;
 
     @Column(name = "likesCount")
-    private Integer likesCount;
+    private Integer likesCount = 0;
 
     @Column(name = "sharesCount")
-    private Integer sharesCount;
+    private Integer sharesCount = 0;
 
     @Column(name = "visitorsCount")
-    private Integer visitorsCount;
+    private Integer visitorsCount = 0;
 
     @Column(name = "commentsCount")
-    private Integer commentsCount;
+    private Integer commentsCount = 0;
 
     public void increaseVisitorsCount() {
         if (this.visitorsCount == null) {

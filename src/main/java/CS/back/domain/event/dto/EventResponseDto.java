@@ -22,5 +22,15 @@ public class EventResponseDto {
 
     private String location;
 
+    private Integer viewCount;
+
+    private Integer likesCount;
+
+    private Integer sharesCount;
+
+    private Integer visitorsCount;
+
+    private Integer commentsCount;
+
     private String titleImage;
 }
