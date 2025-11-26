@@ -24,6 +24,10 @@ public class BoothMapper {
                 .name(booth.getName())
                 .title(booth.getTitle())
                 .description(booth.getDescription())
+                .viewCount(booth.getViewCount())
+                .likesCount(booth.getLikesCount())
+                .visitorsCount(booth.getVisitorsCount())
+                .commentsCount(booth.getCommentsCount())
                 .titleImage(booth.getTitleImage())
                 .build();
     }

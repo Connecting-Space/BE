@@ -14,7 +14,7 @@ public interface BoothService {
             throws JsonProcessingException;
     CompletableFuture<BoothResponseDto> updateBooth(Long memberId, Long boothId, String eventData, MultipartFile titleImageFile)
             throws JsonProcessingException;
-    void deleteBooth(Long memberId, Long eventId);
-    Optional<List<BoothResponseDto>> getByEventId(Long memberId, Long eventId);
-    Optional<BoothResponseDto> getBooth(Long memberId, Long eventId);
+    void deleteBooth(Long memberId, Long boothId);
+    Optional<List<BoothResponseDto>> getByEventId(Long eventId);
+    Optional<BoothResponseDto> getBooth(Long boothId);
 }

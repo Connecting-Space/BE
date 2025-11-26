@@ -125,10 +125,7 @@ public class BoothServiceImpl implements BoothService {
     }
 
     @Override
-    public Optional<List<BoothResponseDto>> getByEventId(Long memberId, Long eventId){
-        if (!memberRepository.existsById(memberId)) {
-            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
-        }
+    public Optional<List<BoothResponseDto>> getByEventId(Long eventId){
 
         List<Booth> booths = boothRepository.findByEventId(eventId).orElse(List.of());
         List<BoothResponseDto> boothDtos = booths.stream()
@@ -138,13 +135,10 @@ public class BoothServiceImpl implements BoothService {
     }
 
     @Override
-    public Optional<BoothResponseDto> getBooth(Long memberId, Long eventId){
-        if (!memberRepository.existsById(memberId)) {
-            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
-        }
+    public Optional<BoothResponseDto> getBooth(Long boothId){
 
-        Booth booth = boothRepository.findById(eventId)
-                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Event not found with id: " + eventId));
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
 
         BoothResponseDto boothResponseDto = BoothMapper.toResponseDto(booth);
         return Optional.of(boothResponseDto);

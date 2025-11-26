@@ -13,6 +13,10 @@ public class BoothResponseDto {
     private String name;
     private String title;
     private String description;
+    private Integer viewCount;
+    private Integer likesCount;
+    private Integer visitorsCount;
+    private Integer commentsCount;
     private String titleImage;
 
 }

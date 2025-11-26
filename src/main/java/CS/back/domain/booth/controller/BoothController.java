@@ -65,17 +65,15 @@ public class BoothController {
     }
 
     @GetMapping("/{eventId}/all")
-    public ResponseEntity<ApiResponse<Optional<List<BoothResponseDto>>>> getByEventId(@AuthenticationPrincipal Long memberId,
-                                                                                    @PathVariable Long eventId) {
-        Optional<List<BoothResponseDto>> events = boothService.getByEventId(memberId, eventId);
+    public ResponseEntity<ApiResponse<Optional<List<BoothResponseDto>>>> getByEventId(@PathVariable Long eventId) {
+        Optional<List<BoothResponseDto>> events = boothService.getByEventId(eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, events);
     }
 
     @GetMapping("/{boothId}")
-    public ResponseEntity<ApiResponse<Optional<BoothResponseDto>>> getEventById(@AuthenticationPrincipal Long memberId,
-                                                                                @PathVariable Long eventId) {
-        Optional<BoothResponseDto> event = boothService.getBooth(memberId, eventId);
-        return ApiResponse.toResponseEntity(SuccessCode.OK, event);
+    public ResponseEntity<ApiResponse<Optional<BoothResponseDto>>> getEventById(@PathVariable Long boothId) {
+        Optional<BoothResponseDto> booth = boothService.getBooth(boothId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 
 }

@@ -41,16 +41,16 @@ public class Booth extends BaseEntity {
     private String titleImage;
 
     @Column(name = "viewCount")
-    private Integer viewCount;
+    private Integer viewCount = 0;
 
     @Column(name = "likesCount")
-    private Integer likesCount;
+    private Integer likesCount = 0;
 
     @Column(name = "visitorsCount")
-    private Integer visitorsCount;
+    private Integer visitorsCount = 0;
 
     @Column(name = "commentsCount")
-    private Integer commentsCount;
+    private Integer commentsCount = 0;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "event_id", nullable = false)
