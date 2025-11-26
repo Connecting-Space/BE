@@ -14,5 +14,5 @@ public interface EventService {
             throws JsonProcessingException;
     void deleteEvent(Long memberId, Long eventId);
     Optional<List<EventResponseDto>> getAllEvents();
-    Optional<EventResponseDto> getEvent(Long memberId, Long eventId);
+    Optional<EventResponseDto> getEvent(Long eventId);
 }

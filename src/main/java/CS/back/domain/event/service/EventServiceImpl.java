@@ -133,11 +133,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
-    public Optional<EventResponseDto> getEvent(Long memberId, Long eventId){
-        if (!memberRepository.existsById(memberId)) {
-            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
-        }
-
+    public Optional<EventResponseDto> getEvent( Long eventId){
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
 

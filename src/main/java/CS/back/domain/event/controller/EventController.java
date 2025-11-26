@@ -70,9 +70,8 @@ public class EventController {
     }
 
     @GetMapping("/{eventId}")
-    public ResponseEntity<ApiResponse<Optional<EventResponseDto>>> getEventById(@AuthenticationPrincipal Long memberId,
-                                                                                @PathVariable Long eventId) {
-        Optional<EventResponseDto> event = eventService.getEvent(memberId, eventId);
+    public ResponseEntity<ApiResponse<Optional<EventResponseDto>>> getEventById(@PathVariable Long eventId) {
+        Optional<EventResponseDto> event = eventService.getEvent(eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, event);
     }
 }
