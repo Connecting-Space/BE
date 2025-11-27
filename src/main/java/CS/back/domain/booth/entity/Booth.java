@@ -40,6 +40,9 @@ public class Booth extends BaseEntity {
     @Column(name = "titleImage")
     private String titleImage;
 
+    @Column(name = "category")
+    private String category;
+
     @Column(name = "viewCount")
     private Integer viewCount = 0;
 
@@ -101,6 +104,5 @@ public class Booth extends BaseEntity {
             this.likesCount--;
         }
     }
-
 
 }

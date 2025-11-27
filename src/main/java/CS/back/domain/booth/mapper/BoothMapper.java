@@ -29,6 +29,7 @@ public class BoothMapper {
                 .visitorsCount(booth.getVisitorsCount())
                 .commentsCount(booth.getCommentsCount())
                 .titleImage(booth.getTitleImage())
+                .category(booth.getCategory())
                 .build();
     }
 }
