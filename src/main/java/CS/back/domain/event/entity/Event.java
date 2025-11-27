@@ -1,6 +1,5 @@
 package CS.back.domain.event.entity;
 
-
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.global.entity.BaseEntity;
@@ -64,6 +63,9 @@ public class Event extends BaseEntity {
 
     @Column(name = "location", nullable = false)
     private String location;
+
+    @Column(name = "mapLayout", columnDefinition = "TEXT")
+    private String mapLayout;
 
     @Column(name = "viewCount")
     private Integer viewCount = 0;

@@ -29,6 +29,7 @@ public class EventMapper {
         dto.setEndDate(event.getEndDate());
         dto.setStatus(event.getStatus());
         dto.setLocation(event.getLocation());
+        dto.setMapLayout(event.getMapLayout());
         dto.setViewCount(event.getViewCount());
         dto.setLikesCount(event.getLikesCount());
         dto.setSharesCount(event.getSharesCount());

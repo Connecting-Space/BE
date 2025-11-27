@@ -1,6 +1,5 @@
 package CS.back.domain.booth.controller;
 
-
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
@@ -65,14 +64,15 @@ public class BoothController {
     }
 
     @GetMapping("/{eventId}/all")
-    public ResponseEntity<ApiResponse<Optional<List<BoothResponseDto>>>> getByEventId(@PathVariable Long eventId) {
-        Optional<List<BoothResponseDto>> events = boothService.getByEventId(eventId);
+    public ResponseEntity<ApiResponse<List<BoothResponseDto>>> getByEventId(@PathVariable Long eventId) {
+        List<BoothResponseDto> events = boothService.getByEventId(eventId).orElse(List.of());
         return ApiResponse.toResponseEntity(SuccessCode.OK, events);
     }
 
     @GetMapping("/{boothId}")
-    public ResponseEntity<ApiResponse<Optional<BoothResponseDto>>> getEventById(@PathVariable Long boothId) {
-        Optional<BoothResponseDto> booth = boothService.getBooth(boothId);
+    public ResponseEntity<ApiResponse<BoothResponseDto>> getBoothById(@PathVariable Long boothId) {
+        BoothResponseDto booth = boothService.getBooth(boothId)
+                .orElseThrow(() -> new IllegalArgumentException("Booth not found"));
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 

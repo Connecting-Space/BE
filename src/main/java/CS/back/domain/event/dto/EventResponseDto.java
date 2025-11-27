@@ -21,6 +21,7 @@ public class EventResponseDto {
     private Status status;
 
     private String location;
+    private String mapLayout;
 
     private Integer viewCount;
 
