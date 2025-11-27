@@ -9,7 +9,7 @@ import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
-import java.util.Optional;
+
 import java.util.concurrent.CompletableFuture;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -35,7 +35,7 @@ public class EventController {
     @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<EventResponseDto>> createEvent(
             @AuthenticationPrincipal Long memberId,
-            @RequestPart ("eventData") String eventData,
+            @RequestPart("eventData") String eventData,
             @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile)
             throws JsonProcessingException {
         EventResponseDto event = eventService.createEvent(memberId, eventData, titleImageFile).join();
@@ -48,8 +48,8 @@ public class EventController {
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long eventId,
             @RequestPart("eventData") String eventData,
-            @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile
-            ) throws JsonProcessingException {
+            @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile)
+            throws JsonProcessingException {
         EventResponseDto updated = eventService.updateEvent(memberId, eventId, eventData, titleImageFile).join();
         return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
     }
@@ -70,8 +70,9 @@ public class EventController {
     }
 
     @GetMapping("/{eventId}")
-    public ResponseEntity<ApiResponse<Optional<EventResponseDto>>> getEventById(@PathVariable Long eventId) {
-        Optional<EventResponseDto> event = eventService.getEvent(eventId);
+    public ResponseEntity<ApiResponse<EventResponseDto>> getEventById(@PathVariable Long eventId) {
+        EventResponseDto event = eventService.getEvent(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
         return ApiResponse.toResponseEntity(SuccessCode.OK, event);
     }
 }
