@@ -11,4 +11,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
 
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT e FROM Event e LEFT JOIN FETCH e.eventRoles er LEFT JOIN FETCH er.member")
+    List<Event> findAllWithRoles();
 }

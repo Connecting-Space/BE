@@ -36,6 +36,17 @@ public class EventMapper {
         dto.setVisitorsCount(event.getVisitorsCount());
         dto.setCommentsCount(event.getCommentsCount());
         dto.setTitleImage(event.getTitleImage());
+
+        if (event.getEventRoles() != null) {
+            for (CS.back.domain.event.entity.EventRole role : event.getEventRoles()) {
+                if (role.getRole() == CS.back.domain.event.entity.EventRoleType.ORGANIZER) {
+                    dto.setHostId(role.getMember().getId());
+                    dto.setHostName(role.getMember().getName());
+                    break;
+                }
+            }
+        }
+
         return dto;
     }
 }

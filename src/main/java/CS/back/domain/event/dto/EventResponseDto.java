@@ -34,4 +34,7 @@ public class EventResponseDto {
     private Integer commentsCount;
 
     private String titleImage;
+
+    private Long hostId;
+    private String hostName;
 }
