@@ -1,0 +1,21 @@
+# Java/Gradle
+.gradle
+build
+out
+
+# IDE
+*.iml
+.idea
+.vscode
+
+# OS
+.DS_Store
+
+# Node / target
+node_modules
+target
+
+# Docker
+Dockerfile
+docker-compose*.yml
+

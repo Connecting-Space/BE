@@ -34,11 +34,6 @@ public class SecurityConfig {
                         .sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/swagger-resources/**"
-                        ).permitAll()
                         .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/members/check-email").permitAll()
                         .requestMatchers("/api/members/signup").permitAll()
@@ -66,7 +61,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/boards/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/boards/**").authenticated()
 
-
+                        .requestMatchers(
+                                "/api/anon-likes/**",
+                                "/api/anon-comments/**",
+                                "/api/anon-ratings/**"
+                        ).permitAll()
 
                         .anyRequest().authenticated()
                 )
