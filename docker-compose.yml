@@ -1,0 +1,32 @@
+# docker-compose.prod.yml
+version: "3.8"
+
+services:
+  app:
+    image: 577638366670.dkr.ecr.ap-northeast-2.amazonaws.com/connecting-space-back:latest
+    container_name: connecting-space-back
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # ---------- RDS(MySQL) ----------
+      DB_HOST: ${RDS_DB_HOST}
+      DB_PORT: ${RDS_DB_PORT}
+      DB_NAME: ${RDS_DB_NAME}
+      DB_USER: ${RDS_DB_USERNAME}
+      DB_PASSWORD: ${RDS_DB_PASSWORD}
+
+      # ---------- MongoDB Atlas / DocumentDB ----------
+      CS_MONGO_URI: ${MONGO_ATLAS_URI}
+
+      # ---------- AWS Credentials ----------
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+
+      # ---------- Email ----------
+      EMAIL_USERNAME: ${EMAIL_USERNAME}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+
+      # ---------- JWT ----------
+      JWT_SECRET: ${JWT_SECRET}
