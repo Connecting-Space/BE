@@ -1,6 +1,5 @@
 package CS.back.domain.event.service;
 
-
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.event.dto.CreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
@@ -37,7 +36,6 @@ public class EventServiceImpl implements EventService {
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
 
-
     @Override
     @Transactional
     public CompletableFuture<EventResponseDto> createEvent(Long memberId, String eventData, MultipartFile eventImage)
@@ -59,7 +57,8 @@ public class EventServiceImpl implements EventService {
 
     @Override
     @Transactional
-    public CompletableFuture<EventResponseDto> updateEvent(Long memberId, Long eventId, String eventData, MultipartFile eventImage)
+    public CompletableFuture<EventResponseDto> updateEvent(Long memberId, Long eventId, String eventData,
+            MultipartFile eventImage)
             throws JsonProcessingException {
         if (!memberRepository.existsById(memberId)) {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
@@ -70,21 +69,28 @@ public class EventServiceImpl implements EventService {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
 
-//        if (event.getEventRoles().stream()
-//                .noneMatch(r -> r.getMember() != null
-//                        && java.util.Objects.equals(r.getMember().getId(), memberId)
-//                        && "ORGANIZER".equalsIgnoreCase(String.valueOf(r.getRole())))) {
-//            throw new ApiException(ErrorCode.FORBIDDEN, "Member does not have permission to update this event.");
-//        }
+        // if (event.getEventRoles().stream()
+        // .noneMatch(r -> r.getMember() != null
+        // && java.util.Objects.equals(r.getMember().getId(), memberId)
+        // && "ORGANIZER".equalsIgnoreCase(String.valueOf(r.getRole())))) {
+        // throw new ApiException(ErrorCode.FORBIDDEN, "Member does not have permission
+        // to update this event.");
+        // }
 
-        if (requestDto.getTitle() != null) event.setTitle(requestDto.getTitle());
-        if (requestDto.getDescription() != null) event.setDescription(requestDto.getDescription());
-        if (requestDto.getStartDate() != null) event.setStartDate(requestDto.getStartDate());
-        if (requestDto.getEndDate() != null) event.setEndDate(requestDto.getEndDate());
-        if (requestDto.getLocation() != null) event.setLocation(requestDto.getLocation());
+        if (requestDto.getTitle() != null)
+            event.setTitle(requestDto.getTitle());
+        if (requestDto.getDescription() != null)
+            event.setDescription(requestDto.getDescription());
+        if (requestDto.getStartDate() != null)
+            event.setStartDate(requestDto.getStartDate());
+        if (requestDto.getEndDate() != null)
+            event.setEndDate(requestDto.getEndDate());
+        if (requestDto.getLocation() != null)
+            event.setLocation(requestDto.getLocation());
 
         if (eventImage != null && !eventImage.isEmpty()) {
-            String pathPrefix = "event_images/" + (requestDto.getTitle() != null ? requestDto.getTitle() : event.getTitle());
+            String pathPrefix = "event_images/"
+                    + (requestDto.getTitle() != null ? requestDto.getTitle() : event.getTitle());
             String oldUrl = event.getTitleImage();
 
             String uploadedUrl = s3UploadUtil.uploadSync(eventImage, pathPrefix, oldUrl);
@@ -104,14 +110,13 @@ public class EventServiceImpl implements EventService {
             event.setTitleImage(null);
         }
 
-
         Event updated = eventRepository.save(event);
         return CompletableFuture.completedFuture(EventMapper.toResponseDto(updated));
     }
 
     @Override
     @Transactional
-    public void deleteEvent(Long memberId, Long eventId){
+    public void deleteEvent(Long memberId, Long eventId) {
         if (!memberRepository.existsById(memberId)) {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
         }
@@ -123,21 +128,20 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
-    public Optional<List<EventResponseDto>> getAllEvents(){
+    public List<EventResponseDto> getAllEvents() {
 
-        List<Event> events = eventRepository.findAll();
-        List<EventResponseDto> eventDtos = events.stream()
+        List<Event> events = eventRepository.findAllWithRoles();
+        return events.stream()
                 .map(EventMapper::toResponseDto)
                 .toList();
-        return Optional.of(eventDtos);
     }
 
     @Override
-    public Optional<EventResponseDto> getEvent( Long eventId){
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
-
-        EventResponseDto eventDto = EventMapper.toResponseDto(event);
-        return Optional.of(eventDto);
+    public EventResponseDto getEvent(Long eventId) {
+        Event event = eventRepository.findByIdWithRoles(eventId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+        return EventMapper.toResponseDto(event);
     }
+
 }

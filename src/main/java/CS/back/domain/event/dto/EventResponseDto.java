@@ -21,6 +21,7 @@ public class EventResponseDto {
     private Status status;
 
     private String location;
+    private String mapLayout;
 
     private Integer viewCount;
 
@@ -33,4 +34,7 @@ public class EventResponseDto {
     private Integer commentsCount;
 
     private String titleImage;
+
+    private Long hostId;
+    private String hostName;
 }

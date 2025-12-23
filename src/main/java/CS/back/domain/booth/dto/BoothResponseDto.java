@@ -18,5 +18,6 @@ public class BoothResponseDto {
     private Integer visitorsCount;
     private Integer commentsCount;
     private String titleImage;
+    private String category;
 
 }
