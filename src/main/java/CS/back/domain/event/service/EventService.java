@@ -13,6 +13,6 @@ public interface EventService {
     CompletableFuture<EventResponseDto> updateEvent(Long memberId, Long eventId, String eventData, MultipartFile titleImageFile)
             throws JsonProcessingException;
     void deleteEvent(Long memberId, Long eventId);
-    Optional<List<EventResponseDto>> getAllEvents();
-    Optional<EventResponseDto> getEvent(Long eventId);
+    List<EventResponseDto> getAllEvents();
+    EventResponseDto getEvent(Long eventId);
 }

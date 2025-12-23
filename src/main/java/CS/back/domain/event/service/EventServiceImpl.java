@@ -128,21 +128,20 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
-    public Optional<List<EventResponseDto>> getAllEvents() {
+    public List<EventResponseDto> getAllEvents() {
 
         List<Event> events = eventRepository.findAllWithRoles();
-        List<EventResponseDto> eventDtos = events.stream()
+        return events.stream()
                 .map(EventMapper::toResponseDto)
                 .toList();
-        return Optional.of(eventDtos);
     }
 
     @Override
-    public Optional<EventResponseDto> getEvent(Long eventId) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
-
-        EventResponseDto eventDto = EventMapper.toResponseDto(event);
-        return Optional.of(eventDto);
+    public EventResponseDto getEvent(Long eventId) {
+        Event event = eventRepository.findByIdWithRoles(eventId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+        return EventMapper.toResponseDto(event);
     }
+
 }

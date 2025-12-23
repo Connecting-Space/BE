@@ -65,14 +65,13 @@ public class EventController {
 
     @GetMapping("/all")
     public ResponseEntity<ApiResponse<List<EventResponseDto>>> getAllEvents() {
-        List<EventResponseDto> events = eventService.getAllEvents().orElseThrow();
+        List<EventResponseDto> events = eventService.getAllEvents();
         return ApiResponse.toResponseEntity(SuccessCode.OK, events);
     }
 
     @GetMapping("/{eventId}")
     public ResponseEntity<ApiResponse<EventResponseDto>> getEventById(@PathVariable Long eventId) {
-        EventResponseDto event = eventService.getEvent(eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
+        EventResponseDto event = eventService.getEvent(eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, event);
     }
 }
