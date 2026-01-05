@@ -5,6 +5,7 @@ import CS.back.domain.booth.entity.Booth;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -56,4 +57,8 @@ join b.imageUrls iu
 where b.id in :boothIds
 """)
     List<Object[]> findImageUrlsByBoothIds(@Param("boothIds") List<Long> boothIds);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Booth b set b.visitorsCount = b.visitorsCount + 1 where b.id = :id")
+    int increaseVisitorsCount(@Param("id") Long id);
 }

@@ -19,5 +19,5 @@ public interface BoothService {
     void unlinkBoothFromEvent(Long memberId, Long boothId, Long eventId);
 
     Optional<List<BoothResponseDto>> getByEventId(Long eventId);
-    Optional<BoothResponseDto> getBooth(Long boothId);
+    BoothResponseDto getBooth(Long memberId, Long boothId);
 }

@@ -76,9 +76,8 @@ public class BoothController {
     }
 
     @GetMapping("/{boothId}")
-    public ResponseEntity<ApiResponse<BoothResponseDto>> getBoothById(@PathVariable Long boothId) {
-        BoothResponseDto booth = boothService.getBooth(boothId)
-                .orElseThrow(() -> new IllegalArgumentException("Booth not found"));
+    public ResponseEntity<ApiResponse<BoothResponseDto>> getBoothById(@AuthenticationPrincipal Long memberId, @PathVariable Long boothId) {
+        BoothResponseDto booth = boothService.getBooth(memberId, boothId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 

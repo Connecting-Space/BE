@@ -161,12 +161,24 @@ public class BoothServiceImpl implements BoothService {
     }
 
     @Override
-    public Optional<BoothResponseDto> getBooth(Long boothId){
+    @Transactional
+    public BoothResponseDto getBooth(Long memberId, Long boothId) {
 
         Booth booth = boothRepository.findByIdWithOwner(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
 
-        return Optional.of(BoothMapper.toResponseDto(booth));
+        // 요청자가 부스 소유자면 방문자 수 증가를 생략
+        if (booth.getOwner() == null || !booth.getOwner().getId().equals(memberId)) {
+            int updated = boothRepository.increaseVisitorsCount(boothId);
+            if (updated == 0) {
+                throw new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId);
+            }
+            // 증가된 값을 반영하기 위해 엔티티 재조회
+            booth = boothRepository.findByIdWithOwner(boothId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
+        }
+
+        return BoothMapper.toResponseDto(booth);
     }
 
     @Override
