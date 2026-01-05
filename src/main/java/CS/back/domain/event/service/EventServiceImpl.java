@@ -1,6 +1,9 @@
 package CS.back.domain.event.service;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.LinkDto;
+import CS.back.domain.booth.repository.BoothLinkRepository;
+import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.event.dto.CreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.dto.UpdateRequestDto;
@@ -15,7 +18,10 @@ import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
@@ -32,13 +38,15 @@ public class EventServiceImpl implements EventService {
 
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
+    private final BoothRepository boothRepository;
+    private final BoothLinkRepository boothLinkRepository;
     private final S3UploadUtil s3UploadUtil;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
 
     @Override
     @Transactional
-    public CompletableFuture<EventResponseDto> createEvent(Long memberId, String eventData, MultipartFile eventImage)
+    public CompletableFuture<EventResponseDto> createEvent(Long memberId, String eventData, List<MultipartFile> eventImages)
             throws JsonProcessingException {
         if (!memberRepository.existsById(memberId)) {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
@@ -46,11 +54,13 @@ public class EventServiceImpl implements EventService {
 
         CreateRequestDto requestDto = objectMapper.readValue(eventData, CreateRequestDto.class);
 
-        // 프로필 이미지 업로드 (비동기 처리)
+        // 이미지 업로드
         String pathPrefix = "event_images/" + requestDto.getTitle();
         String defaultImageUrl = "";
-        String imageUrl = s3UploadUtil.uploadAsync(eventImage, pathPrefix, defaultImageUrl).join();
-        Event event = EventMapper.toEntity(requestDto, imageUrl);
+        List<String> uploadedUrls = s3UploadUtil.uploadAsync(eventImages, pathPrefix, defaultImageUrl).join();
+
+        Event event = EventMapper.toEntity(requestDto, uploadedUrls.isEmpty() ? "" : uploadedUrls.get(0));
+        event.setImageUrls(uploadedUrls);
         eventRepository.save(event);
         return CompletableFuture.completedFuture(EventMapper.toResponseDto(event));
     }
@@ -58,7 +68,7 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional
     public CompletableFuture<EventResponseDto> updateEvent(Long memberId, Long eventId, String eventData,
-            MultipartFile eventImage)
+            List<MultipartFile> eventImages)
             throws JsonProcessingException {
         if (!memberRepository.existsById(memberId)) {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
@@ -68,14 +78,6 @@ public class EventServiceImpl implements EventService {
 
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
-
-        // if (event.getEventRoles().stream()
-        // .noneMatch(r -> r.getMember() != null
-        // && java.util.Objects.equals(r.getMember().getId(), memberId)
-        // && "ORGANIZER".equalsIgnoreCase(String.valueOf(r.getRole())))) {
-        // throw new ApiException(ErrorCode.FORBIDDEN, "Member does not have permission
-        // to update this event.");
-        // }
 
         if (requestDto.getTitle() != null)
             event.setTitle(requestDto.getTitle());
@@ -88,26 +90,30 @@ public class EventServiceImpl implements EventService {
         if (requestDto.getLocation() != null)
             event.setLocation(requestDto.getLocation());
 
-        if (eventImage != null && !eventImage.isEmpty()) {
-            String pathPrefix = "event_images/"
-                    + (requestDto.getTitle() != null ? requestDto.getTitle() : event.getTitle());
-            String oldUrl = event.getTitleImage();
+        if (eventImages != null && !eventImages.isEmpty()) {
+            String pathPrefix = "event_images/" + (requestDto.getTitle() != null ? requestDto.getTitle() : event.getTitle());
+            List<String> oldUrls = event.getImageUrls();
 
-            String uploadedUrl = s3UploadUtil.uploadSync(eventImage, pathPrefix, oldUrl);
+            List<String> uploadedUrls = s3UploadUtil.uploadSync(eventImages, pathPrefix, "");
 
-            if (oldUrl != null && !oldUrl.isEmpty()) {
-                s3AsyncService.deleteFile(oldUrl);
+            if (oldUrls != null) {
+                for (String oldUrl : oldUrls) {
+                    if (oldUrl != null && !oldUrl.isEmpty()) s3AsyncService.deleteFile(oldUrl);
+                }
             }
 
-            event.setTitleImage(uploadedUrl);
+            event.setTitleImage(uploadedUrls.isEmpty() ? null : uploadedUrls.get(0));
+            event.setImageUrls(uploadedUrls);
 
         } else {
-            String oldUrl = event.getTitleImage();
-
-            if (oldUrl != null && !oldUrl.isEmpty()) {
-                s3AsyncService.deleteFile(oldUrl);
+            List<String> oldUrls = event.getImageUrls();
+            if (oldUrls != null) {
+                for (String oldUrl : oldUrls) {
+                    if (oldUrl != null && !oldUrl.isEmpty()) s3AsyncService.deleteFile(oldUrl);
+                }
             }
             event.setTitleImage(null);
+            event.setImageUrls(new java.util.ArrayList<>());
         }
 
         Event updated = eventRepository.save(event);
@@ -144,4 +150,66 @@ public class EventServiceImpl implements EventService {
         return EventMapper.toResponseDto(event);
     }
 
+    @Override
+    public List<EventResponseDto> getEventsByMemberId(Long memberId) {
+        if (!memberRepository.existsById(memberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
+        }
+
+        List<Event> events = eventRepository.findAllWithRolesByMemberIdAndRoleIn(memberId,
+                List.of("BOOTH_OWNER", "ORGANIZER", "STAFF")); // Role이 enum이면 타입에 맞게 조정
+
+        return events.stream()
+                .map(EventMapper::toResponseDto)
+                .toList();
+    }
+
+    @Override
+    public List<BoothResponseDto> getBoothsByEventId(Long eventId) {
+        // 이벤트 존재 체크
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+
+        // 1) 부스 DTO 먼저 조회 (imageUrls, links 없음)
+        List<BoothResponseDto> dtos = boothRepository.findBoothDtosByEventId(event.getId());
+        if (dtos.isEmpty()) return dtos;
+
+        // 2) boothIds 뽑기
+        List<Long> boothIds = dtos.stream()
+                .map(BoothResponseDto::getId)
+                .toList();
+
+        // 3) imageUrls 한 번에 조회 (boothId, url)
+        List<Object[]> imageRows = boothRepository.findImageUrlsByBoothIds(boothIds);
+
+        Map<Long, List<String>> imageMap = new HashMap<>();
+        for (Object[] row : imageRows) {
+            Long boothId = (Long) row[0];
+            String url = (String) row[1];
+            imageMap.computeIfAbsent(boothId, k -> new ArrayList<>()).add(url);
+        }
+
+        // 4) links 한 번에 조회 (boothId, label, url)
+        List<Object[]> linkRows = boothLinkRepository.findLinksByBoothIds(boothIds);
+
+        Map<Long, List<LinkDto>> linkMap = new HashMap<>();
+        for (Object[] row : linkRows) {
+            Long boothId = (Long) row[0];
+            String label = (String) row[1];
+            String url = (String) row[2];
+
+            linkMap.computeIfAbsent(boothId, k -> new ArrayList<>())
+                    .add(new LinkDto(label, url)); // LinkDto 생성자 기준
+        }
+
+        // 5) DTO에 주입
+        for (BoothResponseDto dto : dtos) {
+            dto.setImageUrls(imageMap.getOrDefault(dto.getId(), List.of()));
+            dto.setLinks(linkMap.getOrDefault(dto.getId(), List.of()));
+        }
+        return dtos;
+    }
+
 }
+

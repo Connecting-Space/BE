@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -20,6 +21,9 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     """)
     Optional<Event> findByIdWithRoles(Long eventId);
 
-    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT e FROM Event e LEFT JOIN FETCH e.eventRoles er LEFT JOIN FETCH er.member")
+    @Query("SELECT DISTINCT e FROM Event e LEFT JOIN FETCH e.eventRoles er LEFT JOIN FETCH er.member")
     List<Event> findAllWithRoles();
+
+     @Query("select distinct e from Event e join fetch e.eventRoles r join fetch r.member m where m.id = :memberId and r.role in :roles")
+     List<Event> findAllWithRolesByMemberIdAndRoleIn(@Param("memberId") Long memberId, @Param("roles") List<String> roles);
 }

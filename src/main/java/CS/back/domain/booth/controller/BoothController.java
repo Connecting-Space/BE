@@ -7,12 +7,11 @@ import CS.back.domain.booth.service.BoothService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,31 +29,30 @@ public class BoothController {
 
     private final BoothService boothService;
 
-    @PreAuthorize("@auth.isAdmin(#memberId)")
-    @PostMapping(value = "/create/{eventId}", consumes = MULTIPART_FORM_DATA_VALUE)
+    // 누구나 부스 생성 가능 (이벤트 연결은 별도 API로 처리)
+    @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<BoothResponseDto>> createBooth(
             @AuthenticationPrincipal Long memberId,
-            @PathVariable Long eventId,
             @RequestPart("boothData") String boothData,
-            @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile)
+            @RequestPart(value = "titleImage", required = false) MultipartFile[] titleImageFiles)
             throws JsonProcessingException {
-        BoothResponseDto booth = boothService.createBooth(memberId, eventId, boothData, titleImageFile).join();
+        List<MultipartFile> files = titleImageFiles == null ? List.of() : Arrays.stream(titleImageFiles).filter(f -> f != null && !f.isEmpty()).collect(Collectors.toList());
+        BoothResponseDto booth = boothService.createBooth(memberId, boothData, files).join();
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, booth);
     }
 
-    @PreAuthorize("@auth.isAdmin(#memberId)")
     @PostMapping(value = "/update/{boothId}", consumes = MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<BoothResponseDto>> updateBooth(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long boothId,
             @RequestPart("boothData") String boothData,
-            @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile)
+            @RequestPart(value = "titleImage", required = false) MultipartFile[] titleImageFiles)
             throws JsonProcessingException {
-        BoothResponseDto updated = boothService.updateBooth(memberId, boothId, boothData, titleImageFile).join();
+        List<MultipartFile> files = titleImageFiles == null ? List.of() : Arrays.stream(titleImageFiles).filter(f -> f != null && !f.isEmpty()).collect(Collectors.toList());
+        BoothResponseDto updated = boothService.updateBooth(memberId, boothId, boothData, files).join();
         return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
     }
 
-    @PreAuthorize("@auth.isAdmin(#memberId)")
     @DeleteMapping("/delete/{boothId}")
     public ResponseEntity<ApiResponse<Void>> deleteBooth(
             @AuthenticationPrincipal Long memberId,
@@ -62,6 +60,14 @@ public class BoothController {
         boothService.deleteBooth(memberId, boothId);
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
     }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<List<BoothResponseDto>>> getMyBooths(
+            @AuthenticationPrincipal Long memberId) {
+        List<BoothResponseDto> booths = boothService.getByMemberId(memberId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, booths);
+    }
+
 
     @GetMapping("/{eventId}/all")
     public ResponseEntity<ApiResponse<List<BoothResponseDto>>> getByEventId(@PathVariable Long eventId) {
@@ -76,4 +82,23 @@ public class BoothController {
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 
+    //특정 부스를 이벤트에 연결 (link)
+    @PostMapping("/link/{boothId}/event/{eventId}")
+    public ResponseEntity<ApiResponse<BoothResponseDto>> linkBoothToEvent(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @PathVariable Long eventId) {
+        BoothResponseDto dto = boothService.linkBoothToEvent(memberId, boothId, eventId).join();
+        return ApiResponse.toResponseEntity(SuccessCode.OK, dto);
+    }
+
+    //특정 부스를 이벤트에서 연결 해제 (unlink)
+    @DeleteMapping("/unlink/{boothId}/event/{eventId}")
+    public ResponseEntity<ApiResponse<Void>> unlinkBoothFromEvent(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @PathVariable Long eventId) {
+        boothService.unlinkBoothFromEvent(memberId, boothId, eventId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+    }
 }

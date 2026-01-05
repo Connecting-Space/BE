@@ -11,10 +11,12 @@ import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,34 +29,34 @@ public class EventRoleServiceImpl implements EventRoleService {
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
 
+    @PersistenceContext
+    private EntityManager em;
+
     @Override
     @Transactional
     public EventRole assignRole(Long operatorMemberId, Long eventId, Long targetMemberId, String role) {
-        // operator 존재 확인 (간단 체크)
         if (!memberRepository.existsById(operatorMemberId)) {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
         }
-
-        Member target = memberRepository.findById(targetMemberId)
-                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
-
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
-
+        Member member = memberRepository.findById(targetMemberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
         EventRoleType type;
         try {
             type = EventRoleType.valueOf(role);
         } catch (IllegalArgumentException e) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "Invalid role: " + role);
         }
-
-        EventRoleId id = new EventRoleId(targetMemberId, eventId);
-        if (eventRoleRepository.existsById(id)) {
-            throw new ApiException(ErrorCode.BAD_REQUEST, "Role already assigned");
+        EventRole eventRole = new EventRole(member, event, type);
+        try {
+            eventRoleRepository.save(eventRole);
+            // 강제 플러시로 즉시 DB에 반영하여 중복 예외를 확인
+            em.flush();
+            return eventRole;
+        } catch (DataIntegrityViolationException e) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Role already assigned to this member for the event");
         }
-
-        EventRole er = EventRole.of(target, event, type);
-        return eventRoleRepository.save(er);
     }
 
     @Override
@@ -130,6 +132,14 @@ public class EventRoleServiceImpl implements EventRoleService {
         EventRoleId id = new EventRoleId(memberId, eventId);
         return eventRoleRepository.findById(id)
                 .map(er -> er.getRole() == EventRoleType.STAFF)
+                .orElse(false);
+    }
+
+    @Override
+    public boolean hasBoothOwnerRole(Long memberId, Long eventId) {
+        EventRoleId id = new EventRoleId(memberId, eventId);
+        return eventRoleRepository.findById(id)
+                .map(er -> er.getRole() == EventRoleType.BOOTH_OWNER)
                 .orElse(false);
     }
 

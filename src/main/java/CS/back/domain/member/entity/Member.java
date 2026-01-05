@@ -13,6 +13,7 @@ import jakarta.persistence.OneToMany;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
@@ -51,6 +52,7 @@ public class Member extends BaseEntity {
     private Role role;
 
     // EventRole 연관관계
+    @Builder.Default
     @OneToMany(mappedBy = "member", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private List<EventRole> eventRoles = new ArrayList<>();
 

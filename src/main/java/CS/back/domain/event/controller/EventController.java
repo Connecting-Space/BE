@@ -9,8 +9,6 @@ import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
-
-import java.util.concurrent.CompletableFuture;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,9 +34,9 @@ public class EventController {
     public ResponseEntity<ApiResponse<EventResponseDto>> createEvent(
             @AuthenticationPrincipal Long memberId,
             @RequestPart("eventData") String eventData,
-            @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile)
+            @RequestPart(value = "titleImage", required = false) List<MultipartFile> titleImageFiles)
             throws JsonProcessingException {
-        EventResponseDto event = eventService.createEvent(memberId, eventData, titleImageFile).join();
+        EventResponseDto event = eventService.createEvent(memberId, eventData, titleImageFiles).join();
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, event);
     }
 
@@ -48,9 +46,9 @@ public class EventController {
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long eventId,
             @RequestPart("eventData") String eventData,
-            @RequestPart(value = "titleImage", required = false) MultipartFile titleImageFile)
+            @RequestPart(value = "titleImage", required = false) List<MultipartFile> titleImageFiles)
             throws JsonProcessingException {
-        EventResponseDto updated = eventService.updateEvent(memberId, eventId, eventData, titleImageFile).join();
+        EventResponseDto updated = eventService.updateEvent(memberId, eventId, eventData, titleImageFiles).join();
         return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
     }
 
@@ -63,6 +61,13 @@ public class EventController {
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<List<EventResponseDto>>> getMyEvents(
+            @AuthenticationPrincipal Long memberId) {
+        List<EventResponseDto> events = eventService.getEventsByMemberId(memberId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, events);
+    }
+
     @GetMapping("/all")
     public ResponseEntity<ApiResponse<List<EventResponseDto>>> getAllEvents() {
         List<EventResponseDto> events = eventService.getAllEvents();
@@ -73,5 +78,12 @@ public class EventController {
     public ResponseEntity<ApiResponse<EventResponseDto>> getEventById(@PathVariable Long eventId) {
         EventResponseDto event = eventService.getEvent(eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, event);
+    }
+
+    @GetMapping("/{eventId}/booths")
+    public ResponseEntity<ApiResponse<List<BoothResponseDto>>> getBoothsForEvent(
+            @PathVariable Long eventId) {
+        List<BoothResponseDto> booths = eventService.getBoothsByEventId(eventId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, booths);
     }
 }

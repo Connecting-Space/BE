@@ -1,6 +1,7 @@
 package CS.back.domain.event.dto;
 
 import CS.back.domain.event.entity.Status;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -34,6 +35,8 @@ public class EventResponseDto {
     private Integer commentsCount;
 
     private String titleImage;
+
+    private List<String> imageUrls;
 
     private Long hostId;
     private String hostName;

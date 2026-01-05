@@ -11,5 +11,5 @@ public class UpdateRequestDto {
     private String name;
     private String title;
     private String description;
-
+    private String link;
 }

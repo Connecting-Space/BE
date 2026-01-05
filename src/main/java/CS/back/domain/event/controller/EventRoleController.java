@@ -18,7 +18,7 @@ public class EventRoleController {
 
     private final EventRoleService eventRoleService;
 
-    @PreAuthorize("@auth.isAdmin(#operatorMemberId)")
+    @PreAuthorize("@auth.isAdmin(#operatorMemberId) or @eventRoleAuth.hasOrganizerRole(#operatorMemberId, #eventId)")
     @PostMapping
     public ResponseEntity<ApiResponse<EventRoleDto>> assignRole(
             @AuthenticationPrincipal Long operatorMemberId,
@@ -30,7 +30,7 @@ public class EventRoleController {
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, dto);
     }
 
-    @PreAuthorize("@auth.isAdmin(#operatorMemberId)")
+    @PreAuthorize("@auth.isAdmin(#operatorMemberId) or @eventRoleAuth.hasOrganizerRole(#operatorMemberId, #eventId)")
     @PutMapping
     public ResponseEntity<ApiResponse<EventRoleDto>> changeRole(
             @AuthenticationPrincipal Long operatorMemberId,
@@ -42,7 +42,7 @@ public class EventRoleController {
         return ApiResponse.toResponseEntity(SuccessCode.OK, dto);
     }
 
-    @PreAuthorize("@auth.isAdmin(#operatorMemberId)")
+    @PreAuthorize("@auth.isAdmin(#operatorMemberId) or @eventRoleAuth.hasOrganizerRole(#operatorMemberId, #eventId)")
     @DeleteMapping("/{targetMemberId}")
     public ResponseEntity<ApiResponse<Void>> removeRole(
             @AuthenticationPrincipal Long operatorMemberId,
@@ -59,4 +59,3 @@ public class EventRoleController {
         return ApiResponse.toResponseEntity(SuccessCode.OK, roles);
     }
 }
-

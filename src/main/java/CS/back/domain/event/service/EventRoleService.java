@@ -14,5 +14,5 @@ public interface EventRoleService {
     boolean hasOrganizerRole(Long memberId, Long eventId);
     boolean hasStaffRole(Long memberId, Long eventId);
     boolean hasAnyRole(Long memberId, Long eventId);
+    boolean hasBoothOwnerRole(Long memberId, Long eventId);
 }
-

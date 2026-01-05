@@ -12,9 +12,17 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.CollectionTable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -38,18 +46,31 @@ public class Event extends BaseEntity {
     @Column(name = "description", nullable = false, length = 2000)
     private String description;
 
+    @Builder.Default
     @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<Board> boards = new ArrayList<>();
 
-    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    private List<Booth> booths = new ArrayList<>();
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "event_booth",
+            joinColumns = @JoinColumn(name = "event_id"),
+            inverseJoinColumns = @JoinColumn(name = "booth_id")
+    )
+    private Set<Booth> booths = new HashSet<>();
 
     // EventRole 연관관계
+    @Builder.Default
     @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<EventRole> eventRoles = new ArrayList<>();
 
     @Column(name = "titleImage")
     private String titleImage;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "event_images", joinColumns = @JoinColumn(name = "event_id"))
+    @Column(name = "image_url")
+    private List<String> imageUrls = new ArrayList<>();
 
     @Column(name = "startDate", nullable = false)
     private String startDate;
@@ -67,18 +88,23 @@ public class Event extends BaseEntity {
     @Column(name = "mapLayout", columnDefinition = "TEXT")
     private String mapLayout;
 
+    @Builder.Default
     @Column(name = "viewCount")
     private Integer viewCount = 0;
 
+    @Builder.Default
     @Column(name = "likesCount")
     private Integer likesCount = 0;
 
+    @Builder.Default
     @Column(name = "sharesCount")
     private Integer sharesCount = 0;
 
+    @Builder.Default
     @Column(name = "visitorsCount")
     private Integer visitorsCount = 0;
 
+    @Builder.Default
     @Column(name = "commentsCount")
     private Integer commentsCount = 0;
 
@@ -134,12 +160,14 @@ public class Event extends BaseEntity {
 
     public void addBooth(Booth booth) {
         booths.add(booth);
-        booth.setEvent(this); // 양방향 동기화
+        if (!booth.getEvents().contains(this)) {
+            booth.getEvents().add(this);
+        }
     }
 
     public void removeBooth(Booth booth) {
         booths.remove(booth);
-        booth.setEvent(null); // 소유쪽도 해제
+        booth.getEvents().remove(this); // 소유쪽도 해제
     }
 
     // EventRole 헬퍼

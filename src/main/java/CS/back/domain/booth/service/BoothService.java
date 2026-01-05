@@ -1,7 +1,6 @@
 package CS.back.domain.booth.service;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
-import CS.back.domain.event.dto.EventResponseDto;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
 import java.util.Optional;
@@ -10,11 +9,15 @@ import org.springframework.web.multipart.MultipartFile;
 
 public interface BoothService {
 
-    CompletableFuture<BoothResponseDto> createBooth(Long memberId, Long eventId, String eventData, MultipartFile titleImageFile)
+    CompletableFuture<BoothResponseDto> createBooth(Long memberId, String boothData, List<MultipartFile> titleImageFiles)
             throws JsonProcessingException;
-    CompletableFuture<BoothResponseDto> updateBooth(Long memberId, Long boothId, String eventData, MultipartFile titleImageFile)
+    CompletableFuture<BoothResponseDto> updateBooth(Long memberId, Long boothId, String eventData, List<MultipartFile> titleImageFiles)
             throws JsonProcessingException;
     void deleteBooth(Long memberId, Long boothId);
+    List<BoothResponseDto> getByMemberId(Long memberId);
+    CompletableFuture<BoothResponseDto> linkBoothToEvent(Long memberId, Long boothId, Long eventId);
+    void unlinkBoothFromEvent(Long memberId, Long boothId, Long eventId);
+
     Optional<List<BoothResponseDto>> getByEventId(Long eventId);
     Optional<BoothResponseDto> getBooth(Long boothId);
 }

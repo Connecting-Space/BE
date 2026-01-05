@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,6 +36,15 @@ public class AnonymousRatingService {
         }
     }
 
+    @Transactional
+    public void deleteRating(String targetType, Long targetId, String visitorId) {
+        TargetType type = TargetType.valueOf(targetType.toUpperCase());
+        if (visitorId == null || visitorId.isBlank()) throw new IllegalArgumentException("visitorId required");
+
+        Optional<AnonymousRating> existing = anonymousRatingRepository.findByTargetTypeAndTargetIdAndVisitorId(type, targetId, visitorId);
+        existing.ifPresent(r -> anonymousRatingRepository.delete(r));
+    }
+
     @Transactional(readOnly = true)
     public double getAverageScore(String targetType, Long targetId) {
         TargetType type = TargetType.valueOf(targetType.toUpperCase());
@@ -51,4 +59,3 @@ public class AnonymousRatingService {
         return anonymousRatingRepository.findByTargetTypeAndTargetIdAndVisitorId(type, targetId, visitorId);
     }
 }
-

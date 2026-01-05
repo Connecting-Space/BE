@@ -2,19 +2,26 @@ package CS.back.domain.booth.entity;
 
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.member.entity.Member;
 import CS.back.global.entity.BaseEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -37,8 +44,17 @@ public class Booth extends BaseEntity {
     @Column(name = "description", nullable = false, length = 2000)
     private String description;
 
+    @OneToMany(mappedBy = "booth", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC, id ASC")
+    private List<BoothLink> links = new ArrayList<>();
+
     @Column(name = "titleImage")
     private String titleImage;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "booth_images", joinColumns = @JoinColumn(name = "booth_id"))
+    @Column(name = "image_url")
+    private List<String> imageUrls = new ArrayList<>();
 
     @Column(name = "category")
     private String category;
@@ -55,9 +71,14 @@ public class Booth extends BaseEntity {
     @Column(name = "commentsCount")
     private Integer commentsCount = 0;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "event_id", nullable = false)
-    private Event event;
+    // 한 부스는 여러 이벤트에 연결될 수 있음
+    @ManyToMany(mappedBy = "booths", fetch = FetchType.LAZY)
+    private Set<Event> events = new HashSet<>();
+
+    // 소유자 필드 (nullable)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id", nullable = false)
+    private Member owner;
 
     @OneToMany(mappedBy = "booth", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<Board> boards = new ArrayList<>();
@@ -70,6 +91,18 @@ public class Booth extends BaseEntity {
     public void removeBoard(Board board) {
         boards.remove(board);
         board.setBooth(null); // 양방향 동기화
+    }
+
+    public void addEvent(Event event) {
+        events.add(event);
+        if (!event.getBooths().contains(this)) {
+            event.getBooths().add(this);
+        }
+    }
+
+    public void removeEvent(Event event) {
+        events.remove(event);
+        event.getBooths().remove(this);
     }
 
     public void increaseVisitorsCount() {

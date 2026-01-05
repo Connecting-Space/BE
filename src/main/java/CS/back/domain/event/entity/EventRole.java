@@ -47,12 +47,17 @@ public class EventRole extends BaseEntity {
         this.role = role;
     }
 
+    // 편의 생성자: id를 직접 설정하지 않고 member/event를 통해 @MapsId가 id를 채우도록 사용
+    public EventRole(Member member, Event event, EventRoleType role) {
+        this.id = new EventRoleId();
+        this.member = member;
+        this.event = event;
+        this.role = role;
+    }
+
     public static EventRole of(Member member, Event event, EventRoleType role) {
-        EventRoleId id = new EventRoleId(member.getId(), event.getId());
-        EventRole er = new EventRole(id, member, event, role);
-        // 양방향 연관관계 설정
-        if (member.getEventRoles() != null) member.getEventRoles().add(er);
-        if (event.getEventRoles() != null) event.getEventRoles().add(er);
+        // id를 직접 생성하지 않습니다. JPA가 @MapsId로 member/event의 id를 사용해 id를 채우게 합니다.
+        EventRole er = new EventRole(member, event, role);
         return er;
     }
 }

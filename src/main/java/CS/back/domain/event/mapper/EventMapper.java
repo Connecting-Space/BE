@@ -36,6 +36,7 @@ public class EventMapper {
         dto.setVisitorsCount(event.getVisitorsCount());
         dto.setCommentsCount(event.getCommentsCount());
         dto.setTitleImage(event.getTitleImage());
+        dto.setImageUrls(event.getImageUrls());
 
         if (event.getEventRoles() != null) {
             for (CS.back.domain.event.entity.EventRole role : event.getEventRoles()) {

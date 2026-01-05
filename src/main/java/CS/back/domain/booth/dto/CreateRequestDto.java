@@ -1,7 +1,9 @@
 package CS.back.domain.booth.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,4 +19,7 @@ public class CreateRequestDto {
 
     @NotEmpty(message = "부스 설명은 필수로 입력해야 합니다.")
     private String description;
+
+    @Valid
+    private List<LinkDto> links;
 }

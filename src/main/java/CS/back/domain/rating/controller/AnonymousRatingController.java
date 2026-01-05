@@ -41,6 +41,13 @@ public class AnonymousRatingController {
         return ApiResponse.toResponseEntity(SuccessCode.OK, res);
     }
 
+    @DeleteMapping("/{type}/{id}")
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable("type") String type, @PathVariable("id") Long id, HttpServletRequest req) {
+        String visitorId = extractVisitorId(req);
+        anonymousRatingService.deleteRating(type, id, visitorId);
+        return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
+    }
+
     @GetMapping("/{type}/{id}")
     public ResponseEntity<ApiResponse<Double>> avg(@PathVariable("type") String type, @PathVariable("id") Long id) {
         double avg = anonymousRatingService.getAverageScore(type, id);
@@ -55,4 +62,3 @@ public class AnonymousRatingController {
         return ApiResponse.toResponseEntity(SuccessCode.OK, dto);
     }
 }
-
