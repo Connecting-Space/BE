@@ -82,7 +82,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         // 프론트엔드 주소와, 에러로그에 찍힌 IP 주소를 명시적으로 허용 => 배포 환경 시 프론트 주소로 변경 필요
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:8082", "http://172.30.1.97", "http://localhost:3000", "https://connecting-space.vercel.app"));
+        configuration.setAllowedOrigins(Arrays.asList("http://localhost:8082", "http://172.30.1.97", "http://localhost:3000", "https://connecting-space.vercel.app", "https://api.connecting-space-back.cloud"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
