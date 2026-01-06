@@ -46,8 +46,8 @@ public class AuthController {
         // Access Token 쿠키 생성
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)
                 .httpOnly(true)
-                .secure(false) // 개발환경, 배포 시 true
-                .sameSite("Lax")
+                .secure(true) // 개발환경, 배포 시 true
+                .sameSite("None")
                 .path("/")
                 .maxAge(60 * 60) // 1시간
                 .build();
@@ -55,8 +55,8 @@ public class AuthController {
         // Refresh Token 쿠키 생성
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(false) // 개발환경, 배포 시 true
-                .sameSite("Lax")
+                .secure(true) // 개발환경, 배포 시 true
+                .sameSite("None")
                 .path("/")
                 .maxAge(7 * 24 * 60 * 60) // 7일
                 .build();
@@ -80,8 +80,8 @@ public class AuthController {
         // Access Token 쿠키 삭제
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", "")
                 .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
+                .secure(true)
+                .sameSite("None")
                 .path("/")
                 .maxAge(0)
                 .build();
@@ -89,8 +89,8 @@ public class AuthController {
         // Refresh Token 쿠키 삭제
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
+                .secure(true)
+                .sameSite("None")
                 .path("/")
                 .maxAge(0)
                 .build();
@@ -136,8 +136,8 @@ public class AuthController {
         // 새로운 Access Token 쿠키 생성
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", newAccessToken)
                 .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
+                .secure(true)
+                .sameSite("None")
                 .path("/")
                 .maxAge(60 * 60) // 1시간
                 .build();
