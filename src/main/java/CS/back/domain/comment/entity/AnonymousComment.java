@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "anonymous_comment")
@@ -34,6 +36,16 @@ public class AnonymousComment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    // parent comment (nullable) - 대댓글일 경우 parent를 가리킴
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private AnonymousComment parent;
+
+    // 자식 댓글(대댓글)
+    @OneToMany(mappedBy = "parent", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<AnonymousComment> replies = new ArrayList<>();
+
     public AnonymousComment(TargetType targetType, Long targetId, String content, String visitorId) {
         this.targetType = targetType;
         this.targetId = targetId;
@@ -41,5 +53,10 @@ public class AnonymousComment {
         this.visitorId = visitorId;
         this.createdAt = Instant.now();
     }
-}
 
+    // helper
+    public void addReply(AnonymousComment reply) {
+        replies.add(reply);
+        reply.setParent(this);
+    }
+}

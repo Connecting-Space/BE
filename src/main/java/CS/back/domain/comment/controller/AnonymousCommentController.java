@@ -38,7 +38,7 @@ public class AnonymousCommentController {
     public ResponseEntity<ApiResponse<AnonymousCommentResponseDto>> create(@RequestBody AnonymousCommentRequestDto dto, HttpServletRequest req) {
         String visitorId = extractVisitorId(req);
         AnonymousComment created = anonymousCommentService.createComment(dto, visitorId);
-        AnonymousCommentResponseDto resDto = new AnonymousCommentResponseDto(created.getId(), created.getContent(), created.getVisitorId(), created.getCreatedAt());
+        AnonymousCommentResponseDto resDto = toDto(created);
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, resDto);
     }
 
@@ -46,7 +46,7 @@ public class AnonymousCommentController {
     public ResponseEntity<ApiResponse<List<AnonymousCommentResponseDto>>> list(@PathVariable("type") String type, @PathVariable("id") Long id) {
         List<AnonymousComment> comments = anonymousCommentService.getComments(type, id);
         List<AnonymousCommentResponseDto> dtos = comments.stream()
-                .map(c -> new AnonymousCommentResponseDto(c.getId(), c.getContent(), c.getVisitorId(), c.getCreatedAt()))
+                .map(this::toDtoWithReplies)
                 .collect(Collectors.toList());
         return ApiResponse.toResponseEntity(SuccessCode.OK, dtos);
     }
@@ -57,5 +57,17 @@ public class AnonymousCommentController {
         anonymousCommentService.deleteComment(commentId, visitorId);
         return SuccessCode.RESOURCE_DELETED.toResponseEntity();
     }
-}
 
+    private AnonymousCommentResponseDto toDto(AnonymousComment c) {
+            Long parentId = c.getParent() != null ? c.getParent().getId() : null;
+        return new AnonymousCommentResponseDto(c.getId(), parentId, c.getContent(), c.getVisitorId(), c.getCreatedAt(), null);
+    }
+
+    private AnonymousCommentResponseDto toDtoWithReplies(AnonymousComment c) {
+        Long parentId = c.getParent() != null ? c.getParent().getId() : null;
+        List<AnonymousCommentResponseDto> replies = c.getReplies().stream()
+                .map(this::toDtoWithReplies)
+                .collect(Collectors.toList());
+        return new AnonymousCommentResponseDto(c.getId(), parentId, c.getContent(), c.getVisitorId(), c.getCreatedAt(), replies);
+    }
+}
