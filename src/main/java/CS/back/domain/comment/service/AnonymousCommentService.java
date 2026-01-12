@@ -131,6 +131,19 @@ public class AnonymousCommentService {
             throw new ApiException(ErrorCode.FORBIDDEN, "Not allowed to delete this comment");
         }
 
+        TargetType type = comment.getTargetType();
+        if (type == TargetType.BOOTH) {
+            Booth booth = boothRepository.findById(comment.getTargetId())
+                    .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found"));
+            booth.decreaseCommentsCount();
+            boothRepository.save(booth);
+        } else if (type == TargetType.EVENT) {
+            Event event = eventRepository.findById(comment.getTargetId())
+                    .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found"));
+            event.decreaseCommentsCount();
+            eventRepository.save(event);
+        }
+
         anonymousCommentRepository.delete(comment);
     }
 }
