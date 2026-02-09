@@ -9,11 +9,14 @@ import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
 import CS.back.global.security.JwtTokenProvider;
+import CS.back.global.visitor.VisitorMemberLinkService;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -30,11 +33,41 @@ public class AuthController {
 
     private final AuthService authService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final VisitorMemberLinkService visitorMemberLinkService;
+
+    // 쿠키 설정을 프로퍼티로 주입
+    @Value("${auth.cookie.secure:true}")
+    private boolean authCookieSecure;
+
+    @Value("${auth.cookie.sameSite:None}")
+    private String authCookieSameSite;
+
+    @Value("${auth.cookie.path:/}")
+    private String authCookiePath;
+
+    @Value("${auth.cookie.access-max-age:3600}")
+    private long authCookieAccessMaxAge;
+
+    @Value("${auth.cookie.refresh-max-age:604800}")
+    private long authCookieRefreshMaxAge;
+
+    private String extractVisitorId(HttpServletRequest req) {
+        Cookie[] cookies = req.getCookies();
+        if (cookies == null) return null;
+        for (Cookie c : cookies) {
+            if ("VISITOR_ID".equals(c.getName())) {
+                String[] parts = c.getValue().split(":");
+                if (parts.length >= 1) return parts[0];
+            }
+        }
+        return null;
+    }
 
     // 사용자 로그인
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponseDto>> login(
             @Valid @RequestBody LoginRequestDto request,
+            HttpServletRequest httpRequest,
             HttpServletResponse response
     ) {
         log.info("사용자 로그인 요청: email={}", request.getEmail());
@@ -46,19 +79,19 @@ public class AuthController {
         // Access Token 쿠키 생성
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)
                 .httpOnly(true)
-                .secure(true) // 개발환경, 배포 시 true
-                .sameSite("None")
-                .path("/")
-                .maxAge(60 * 60) // 1시간
+                .secure(authCookieSecure) // 프로퍼티 기반
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(authCookieAccessMaxAge) // seconds
                 .build();
 
         // Refresh Token 쿠키 생성
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(true) // 개발환경, 배포 시 true
-                .sameSite("None")
-                .path("/")
-                .maxAge(7 * 24 * 60 * 60) // 7일
+                .secure(authCookieSecure) // 프로퍼티 기반
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(authCookieRefreshMaxAge) // seconds
                 .build();
 
         // 쿠키 헤더에 추가
@@ -80,18 +113,18 @@ public class AuthController {
         // Access Token 쿠키 삭제
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", "")
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
-                .path("/")
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
                 .maxAge(0)
                 .build();
 
         // Refresh Token 쿠키 삭제
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
-                .path("/")
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
                 .maxAge(0)
                 .build();
 
@@ -136,10 +169,10 @@ public class AuthController {
         // 새로운 Access Token 쿠키 생성
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", newAccessToken)
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
-                .path("/")
-                .maxAge(60 * 60) // 1시간
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(authCookieAccessMaxAge) // seconds
                 .build();
 
         // 쿠키 헤더에 추가

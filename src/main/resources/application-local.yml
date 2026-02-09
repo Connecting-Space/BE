@@ -1,5 +1,7 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:false}
 
 spring:
   datasource:
@@ -36,6 +38,15 @@ aws:
   secret-key: ${AWS_SECRET_ACCESS_KEY}
   region: ap-northeast-2
   s3-bucket: ${S3_BUCKET_NAME}
+
+# 로컬은 쿠키 secure=false로 설정
+auth:
+  cookie:
+    secure: ${AUTH_COOKIE_SECURE:false}
+    sameSite: ${AUTH_COOKIE_SAMESITE:Lax}
+    path: ${AUTH_COOKIE_PATH:/}
+    access-max-age: ${AUTH_COOKIE_ACCESS_MAXAGE:3600}
+    refresh-max-age: ${AUTH_COOKIE_REFRESH_MAXAGE:604800}
 
 jwt:
   secret: ${JWT_SECRET}

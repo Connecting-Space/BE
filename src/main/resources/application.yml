@@ -1,5 +1,10 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+    key-store: ${SERVER_SSL_KEY_STORE:}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
 
 spring:
   datasource:
@@ -40,6 +45,18 @@ aws:
   secret-key: ${AWS_SECRET_ACCESS_KEY}
   region: ap-northeast-2
   s3-bucket: ${S3_BUCKET_NAME}
+
+# 인증/쿠키 관련 설정 (환경변수로 제어 가능하도록 추가)
+# 현재 AuthController에서 ResponseCookie.secure(true)가 하드코딩 되어 있으므로
+# 로컬에서 HTTP로 동작할 경우 쿠키가 전송되지 않는 문제가 발생합니다.
+# 권장: AuthController가 이 값을 읽도록 수정하거나, 로컬에서 HTTPS로 실행하십시오.
+auth:
+  cookie:
+    secure: ${AUTH_COOKIE_SECURE:true}
+    sameSite: ${AUTH_COOKIE_SAMESITE:None}
+    path: ${AUTH_COOKIE_PATH:/}
+    access-max-age: ${AUTH_COOKIE_ACCESS_MAXAGE:3600} # seconds
+    refresh-max-age: ${AUTH_COOKIE_REFRESH_MAXAGE:604800} # seconds
 
 jwt:
   secret: ${JWT_SECRET}
