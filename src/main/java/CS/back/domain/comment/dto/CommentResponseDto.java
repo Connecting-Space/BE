@@ -14,6 +14,5 @@ public class CommentResponseDto {
     private String content;
     private String visitorId;
     private Long memberId;
-    private Instant createdAt;
     private List<CommentResponseDto> replies; // nested replies
 }

@@ -1,5 +1,6 @@
 package CS.back.domain.comment.entity;
 
+import CS.back.global.entity.BaseEntity;
 import CS.back.global.entity.TargetType;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -11,11 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "anonymous_comment")
+@Table(name = "comment")
 @Getter
 @Setter
 @NoArgsConstructor
-public class Comment {
+public class Comment extends BaseEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,9 +37,6 @@ public class Comment {
     @Column(name = "visitor_id", nullable = true, length = 255)
     private String visitorId;
 
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt = Instant.now();
-
     // parent comment (nullable) - 대댓글일 경우 parent를 가리킴
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
@@ -54,7 +52,6 @@ public class Comment {
         this.targetId = targetId;
         this.content = content;
         this.memberId = memberId;
-        this.createdAt = Instant.now();
     }
 
     // helper

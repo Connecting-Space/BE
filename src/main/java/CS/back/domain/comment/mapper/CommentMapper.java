@@ -10,7 +10,7 @@ import lombok.experimental.UtilityClass;
 public class CommentMapper {
     public CommentResponseDto toDto(Comment c) {
         Long parentId = c.getParent() != null ? c.getParent().getId() : null;
-        return new CommentResponseDto(c.getId(), parentId, c.getContent(), c.getVisitorId(), c.getMemberId(), c.getCreatedAt(), null);
+        return new CommentResponseDto(c.getId(), parentId, c.getContent(), c.getVisitorId(), c.getMemberId(), null);
     }
 
     public CommentResponseDto toDtoWithReplies(Comment c) {
@@ -18,6 +18,6 @@ public class CommentMapper {
         List<CommentResponseDto> replies = c.getReplies().stream()
                 .map(CommentMapper::toDtoWithReplies)
                 .collect(Collectors.toList());
-        return new CommentResponseDto(c.getId(), parentId, c.getContent(), c.getVisitorId(), c.getMemberId(), c.getCreatedAt(), replies);
+        return new CommentResponseDto(c.getId(), parentId, c.getContent(), c.getVisitorId(), c.getMemberId(), replies);
     }
 }

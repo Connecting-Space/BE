@@ -9,7 +9,6 @@ import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
 import CS.back.global.security.JwtTokenProvider;
-import CS.back.global.visitor.VisitorMemberLinkService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,8 +32,6 @@ public class AuthController {
 
     private final AuthService authService;
     private final JwtTokenProvider jwtTokenProvider;
-    private final VisitorMemberLinkService visitorMemberLinkService;
-
     // 쿠키 설정을 프로퍼티로 주입
     @Value("${auth.cookie.secure:true}")
     private boolean authCookieSecure;
