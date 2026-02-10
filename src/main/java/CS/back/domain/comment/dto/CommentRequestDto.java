@@ -7,7 +7,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class AnonymousCommentRequestDto {
+public class CommentRequestDto {
     private String targetType; // "event" or "booth"
     private Long targetId;
     private String content;

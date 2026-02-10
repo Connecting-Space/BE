@@ -68,10 +68,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/maps/**").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/maps/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/maps/**").authenticated()
+                        // -- -- // -- //
+                        .requestMatchers(HttpMethod.GET, "/api/comments/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/comments/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/comments/**").authenticated()
+                        // -- -- // -- //
+
 
                         .requestMatchers(
                                 "/api/anon-likes/**",
-                                "/api/anon-comments/**",
                                 "/api/anon-ratings/**"
                         ).permitAll()
 

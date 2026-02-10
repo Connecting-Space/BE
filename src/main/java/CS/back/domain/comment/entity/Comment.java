@@ -15,7 +15,7 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor
-public class AnonymousComment {
+public class Comment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -30,7 +30,10 @@ public class AnonymousComment {
     @Column(name = "content", nullable = false, length = 2000)
     private String content;
 
-    @Column(name = "visitor_id", nullable = false, length = 255)
+    @Column(name = "member_id", nullable = false)
+    private Long memberId;
+
+    @Column(name = "visitor_id", nullable = true, length = 255)
     private String visitorId;
 
     @Column(name = "created_at", nullable = false)
@@ -39,23 +42,23 @@ public class AnonymousComment {
     // parent comment (nullable) - 대댓글일 경우 parent를 가리킴
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
-    private AnonymousComment parent;
+    private Comment parent;
 
     // 자식 댓글(대댓글)
     @OneToMany(mappedBy = "parent", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt ASC")
-    private List<AnonymousComment> replies = new ArrayList<>();
+    private List<Comment> replies = new ArrayList<>();
 
-    public AnonymousComment(TargetType targetType, Long targetId, String content, String visitorId) {
+    public Comment(TargetType targetType, Long targetId, String content, Long memberId) {
         this.targetType = targetType;
         this.targetId = targetId;
         this.content = content;
-        this.visitorId = visitorId;
+        this.memberId = memberId;
         this.createdAt = Instant.now();
     }
 
     // helper
-    public void addReply(AnonymousComment reply) {
+    public void addReply(Comment reply) {
         replies.add(reply);
         reply.setParent(this);
     }

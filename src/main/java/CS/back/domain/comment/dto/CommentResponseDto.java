@@ -8,11 +8,12 @@ import java.util.List;
 
 @Getter
 @AllArgsConstructor
-public class AnonymousCommentResponseDto {
+public class CommentResponseDto {
     private Long id;
     private Long parentId; // 부모 댓글 id (있으면), 없으면 null
     private String content;
     private String visitorId;
+    private Long memberId;
     private Instant createdAt;
-    private List<AnonymousCommentResponseDto> replies; // nested replies
+    private List<CommentResponseDto> replies; // nested replies
 }

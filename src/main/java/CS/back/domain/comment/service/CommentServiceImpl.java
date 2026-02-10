@@ -2,34 +2,41 @@ package CS.back.domain.comment.service;
 
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
-import CS.back.domain.comment.dto.AnonymousCommentRequestDto;
-import CS.back.domain.comment.entity.AnonymousComment;
-import CS.back.domain.comment.repository.AnonymousCommentRepository;
+import CS.back.domain.comment.dto.CommentRequestDto;
+import CS.back.domain.comment.entity.Comment;
+import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
-
 @Service
 @RequiredArgsConstructor
-public class AnonymousCommentService {
+public class CommentServiceImpl implements CommentService {
 
-    private final AnonymousCommentRepository anonymousCommentRepository;
+    private final MemberRepository memberRepository;
+    private final CommentRepository commentRepository;
     private final BoothRepository boothRepository;
     private final EventRepository eventRepository;
 
     @Transactional
-    public AnonymousComment createComment(AnonymousCommentRequestDto dto, String visitorId) {
+    public Comment createComment(CommentRequestDto dto, Long memberId) {
         TargetType type = TargetType.valueOf(dto.getTargetType().toUpperCase());
 
-        if (visitorId == null || visitorId.isBlank())
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "visitorId required");
+        if (!memberRepository.existsById(memberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
+        }
 
         if (type == TargetType.BOOTH) {
             Booth booth = boothRepository.findById(dto.getTargetId())
@@ -45,11 +52,11 @@ public class AnonymousCommentService {
             eventRepository.save(event);
         }
 
-        AnonymousComment comment = new AnonymousComment(type, dto.getTargetId(), dto.getContent(), visitorId);
+        Comment comment = new Comment(type, dto.getTargetId(), dto.getContent(), memberId);
 
         // parent 처리: parentId가 주어지면 부모 댓글이 존재하고 같은 target인지 확인 후 연관
         if (dto.getParentId() != null) {
-            AnonymousComment parent = anonymousCommentRepository.findById(dto.getParentId())
+            Comment parent = commentRepository.findById(dto.getParentId())
                     .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Parent comment not found"));
             if (!parent.getTargetType().equals(comment.getTargetType()) || !parent.getTargetId().equals(comment.getTargetId())) {
                 throw new ApiException(ErrorCode.BAD_REQUEST, "Parent comment target mismatch");
@@ -60,41 +67,41 @@ public class AnonymousCommentService {
             }
             // Set parent on child and persist child directly so ID is generated and returned
             comment.setParent(parent);
-            return anonymousCommentRepository.save(comment);
+            return commentRepository.save(comment);
         }
 
-        return anonymousCommentRepository.save(comment);
+        return commentRepository.save(comment);
     }
 
     @Transactional(readOnly = true)
-    public List<AnonymousComment> getComments(String targetType, Long targetId) {
+    public List<Comment> getComments(String targetType, Long targetId) {
         TargetType type = TargetType.valueOf(targetType.toUpperCase());
 
         // Load all comments for the target in a single query to avoid N+1
-        List<AnonymousComment> all = anonymousCommentRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc(type, targetId);
+        List<Comment> all = commentRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc(type, targetId);
 
         if (all.isEmpty()) return Collections.emptyList();
 
         // Build map id -> comment and initialize replies container
-        Map<Long, AnonymousComment> idMap = new HashMap<>();
-        for (AnonymousComment c : all) {
+        Map<Long, Comment> idMap = new HashMap<>();
+        for (Comment c : all) {
             c.setReplies(new ArrayList<>());
             idMap.put(c.getId(), c);
         }
 
         // We'll assemble tree with only two levels: top-level roots and their direct replies.
         // Sort by createdAt ascending for stable child ordering
-        all.sort(Comparator.comparing(AnonymousComment::getCreatedAt));
+        all.sort(Comparator.comparing(Comment::getCreatedAt));
 
-        List<AnonymousComment> roots = new ArrayList<>();
-        for (AnonymousComment c : all) {
-            AnonymousComment parent = c.getParent();
+        List<Comment> roots = new ArrayList<>();
+        for (Comment c : all) {
+            Comment parent = c.getParent();
             if (parent == null) {
                 roots.add(c);
             } else {
                 // find the top-most ancestor for this parent (to flatten deeper nesting)
                 Long pid = parent.getId();
-                AnonymousComment parentEntity = idMap.get(pid);
+                Comment parentEntity = idMap.get(pid);
                 if (parentEntity == null) {
                     // parent not in map (inconsistent), treat as root
                     roots.add(c);
@@ -102,11 +109,11 @@ public class AnonymousCommentService {
                 }
 
                 // If parentEntity is a reply (has its own parent), find ancestor which is top-level
-                AnonymousComment topAncestor = parentEntity;
+                Comment topAncestor = parentEntity;
                 while (true) {
-                    AnonymousComment pOfTop = topAncestor.getParent();
+                    Comment pOfTop = topAncestor.getParent();
                     if (pOfTop == null) break;
-                    AnonymousComment next = idMap.get(pOfTop.getId());
+                    Comment next = idMap.get(pOfTop.getId());
                     if (next == null) break;
                     topAncestor = next;
                 }
@@ -117,18 +124,18 @@ public class AnonymousCommentService {
         }
 
         // Match previous behavior: top-level comments ordered by createdAt DESC
-        roots.sort(Comparator.comparing(AnonymousComment::getCreatedAt).reversed());
+        roots.sort(Comparator.comparing(Comment::getCreatedAt).reversed());
 
         return roots;
     }
 
     @Transactional
-    public void deleteComment(Long commentId, String visitorId) {
-        AnonymousComment comment = anonymousCommentRepository.findById(commentId)
+    public void deleteComment(Long commentId, Long memberId) {
+        Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Comment not found"));
 
-        if (!comment.getVisitorId().equals(visitorId)) {
-            throw new ApiException(ErrorCode.FORBIDDEN, "Not allowed to delete this comment");
+        if (!memberRepository.existsById(memberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
         }
 
         TargetType type = comment.getTargetType();
@@ -144,6 +151,6 @@ public class AnonymousCommentService {
             eventRepository.save(event);
         }
 
-        anonymousCommentRepository.delete(comment);
+        commentRepository.delete(comment);
     }
 }
