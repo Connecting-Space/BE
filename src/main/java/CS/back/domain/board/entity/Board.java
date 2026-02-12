@@ -42,4 +42,18 @@ public class Board extends BaseEntity {
     private Booth booth;
 
     private String tag;
+
+    @Column(name = "commentsCount")
+    private Integer commentsCount = 0;
+
+    public void increaseCommentsCount() {
+        if (this.commentsCount == null) this.commentsCount = 0;
+        this.commentsCount++;
+    }
+
+    public void decreaseCommentsCount() {
+        if (this.commentsCount != null && this.commentsCount > 0) {
+            this.commentsCount--;
+        }
+    }
 }

@@ -1,23 +1,27 @@
 package CS.back.domain.comment.service;
 
+import static CS.back.domain.comment.entity.AuthorType.USER;
+
+import CS.back.domain.board.entity.Board;
+import CS.back.domain.board.repository.BoardRepository;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.comment.dto.CommentRequestDto;
+import CS.back.domain.comment.dto.CommentResponseDto;
+import CS.back.domain.comment.entity.AuthorType;
 import CS.back.domain.comment.entity.Comment;
 import CS.back.domain.comment.repository.CommentRepository;
-import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,132 +29,360 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CommentServiceImpl implements CommentService {
 
+    private static final String DELETED_CONTENT = "삭제된 댓글입니다.";
+
     private final MemberRepository memberRepository;
     private final CommentRepository commentRepository;
+
     private final BoothRepository boothRepository;
     private final EventRepository eventRepository;
+    private final BoardRepository boardRepository;
 
+    private final EventRoleRepository eventRoleRepository;
+
+    // ---------------------------
+    // CREATE
+    // ---------------------------
+    @Override
     @Transactional
-    public Comment createComment(CommentRequestDto dto, Long memberId) {
+    public CommentResponseDto createComment(CommentRequestDto dto, Long memberId) {
+        if (memberId == null) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "Login required");
+        }
+
         TargetType type = TargetType.valueOf(dto.getTargetType().toUpperCase());
 
-        if (!memberRepository.existsById(memberId)) {
-            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
-        }
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
-        if (type == TargetType.BOOTH) {
-            Booth booth = boothRepository.findById(dto.getTargetId())
-                    .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found"));
-            booth.increaseCommentsCount();
-            boothRepository.save(booth);
-        }
-
-        if (type == TargetType.EVENT) {
-            Event event = eventRepository.findById(dto.getTargetId())
-                    .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found"));
-            event.increaseCommentsCount();
-            eventRepository.save(event);
-        }
-
-        Comment comment = new Comment(type, dto.getTargetId(), dto.getContent(), memberId);
-
-        // parent 처리: parentId가 주어지면 부모 댓글이 존재하고 같은 target인지 확인 후 연관
+        Comment parent = null;
         if (dto.getParentId() != null) {
-            Comment parent = commentRepository.findById(dto.getParentId())
+            parent = commentRepository.findById(dto.getParentId())
                     .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Parent comment not found"));
-            if (!parent.getTargetType().equals(comment.getTargetType()) || !parent.getTargetId().equals(comment.getTargetId())) {
+
+            if (!parent.getTargetType().equals(type) || !parent.getTargetId().equals(dto.getTargetId())) {
                 throw new ApiException(ErrorCode.BAD_REQUEST, "Parent comment target mismatch");
             }
-            // 금지: 대댓글의 대댓글 생성 금지 (only one parent level)
-            if (parent.getParent() != null) {
+
+            // depth 정책: 지금은 1뎁스만 허용
+            if (parent.getDepth() >= 1) {
                 throw new ApiException(ErrorCode.BAD_REQUEST, "Cannot reply to a reply");
             }
-            // Set parent on child and persist child directly so ID is generated and returned
-            comment.setParent(parent);
-            return commentRepository.save(comment);
-        }
 
-        return commentRepository.save(comment);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Comment> getComments(String targetType, Long targetId) {
-        TargetType type = TargetType.valueOf(targetType.toUpperCase());
-
-        // Load all comments for the target in a single query to avoid N+1
-        List<Comment> all = commentRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc(type, targetId);
-
-        if (all.isEmpty()) return Collections.emptyList();
-
-        // Build map id -> comment and initialize replies container
-        Map<Long, Comment> idMap = new HashMap<>();
-        for (Comment c : all) {
-            c.setReplies(new ArrayList<>());
-            idMap.put(c.getId(), c);
-        }
-
-        // We'll assemble tree with only two levels: top-level roots and their direct replies.
-        // Sort by createdAt ascending for stable child ordering
-        all.sort(Comparator.comparing(Comment::getCreatedAt));
-
-        List<Comment> roots = new ArrayList<>();
-        for (Comment c : all) {
-            Comment parent = c.getParent();
-            if (parent == null) {
-                roots.add(c);
-            } else {
-                // find the top-most ancestor for this parent (to flatten deeper nesting)
-                Long pid = parent.getId();
-                Comment parentEntity = idMap.get(pid);
-                if (parentEntity == null) {
-                    // parent not in map (inconsistent), treat as root
-                    roots.add(c);
-                    continue;
-                }
-
-                // If parentEntity is a reply (has its own parent), find ancestor which is top-level
-                Comment topAncestor = parentEntity;
-                while (true) {
-                    Comment pOfTop = topAncestor.getParent();
-                    if (pOfTop == null) break;
-                    Comment next = idMap.get(pOfTop.getId());
-                    if (next == null) break;
-                    topAncestor = next;
-                }
-
-                // Attach current comment as a direct reply of the topAncestor (ensures only one reply-level)
-                topAncestor.getReplies().add(c);
+            // 삭제된 댓글에 답글 금지(정책)
+            if (parent.isDeleted()) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "Cannot reply to a deleted comment");
             }
         }
 
-        // Match previous behavior: top-level comments ordered by createdAt DESC
-        roots.sort(Comparator.comparing(Comment::getCreatedAt).reversed());
+        Comment comment = new Comment(dto.getIsAnonymous(), type, dto.getTargetId(), dto.getContent(), member);
 
-        return roots;
+        // rootId/depth 세팅 (핵심)
+        if (parent == null) {
+            comment.setDepth(0);
+        } else {
+            comment.setParent(parent);
+            comment.setDepth(parent.getDepth() + 1);
+            // 루트ID는 "부모의 rootId"를 따라감 (부모가 루트면 rootId = 부모 id)
+            Long rootId = (parent.getRootId() != null) ? parent.getRootId() : parent.getId();
+            comment.setRootId(rootId);
+        }
+
+        Comment saved = commentRepository.save(comment);
+
+        // 루트 댓글이면 rootId = 자기 id로 확정 (1회 추가 save)
+        if (parent == null) {
+            saved.setRootId(saved.getId());
+            saved = commentRepository.save(saved);
+        }
+
+        // 카운트 원자 업데이트(+1)
+        increaseCommentsCountAtomic(type, dto.getTargetId());
+
+        // 단건 DTO 빌드해서 반환
+        return buildSingleCommentDto(saved, memberId);
     }
 
+    // ---------------------------
+    // READ (루트 페이징 + depth1 replies 1회 로딩)
+    // ---------------------------
+    @Override
+    @Transactional(readOnly = true)
+    public List<CommentResponseDto> getComments(TargetType type, Long targetId, Long requesterMemberId) {
+        // 기본: 루트 20개
+        List<Long> rootIds = commentRepository.findRootIds(type, targetId, PageRequest.of(0, 20));
+        if (rootIds.isEmpty()) return Collections.emptyList();
+
+        List<Comment> roots = commentRepository.findByIdInFetchMember(rootIds);
+
+        // IN 순서 보장 X → rootIds 순서대로 재정렬
+        Map<Long, Comment> rootMap = new HashMap<>();
+        for (Comment r : roots) rootMap.put(r.getId(), r);
+        roots = rootIds.stream().map(rootMap::get).filter(Objects::nonNull).toList();
+
+        List<Comment> replies = commentRepository.findDepth1RepliesByRootIdsFetch(rootIds);
+
+        Map<Long, List<Comment>> repliesByRoot = new HashMap<>();
+        for (Comment r : replies) {
+            repliesByRoot.computeIfAbsent(r.getRootId(), k -> new ArrayList<>()).add(r);
+        }
+
+        TargetContext ctx = resolveTargetContext(type, targetId);
+
+        Map<Long, AuthorType> eventAuthorTypeMap =
+                (ctx.eventId != null) ? buildAuthorTypeMapForEvent(ctx.eventId, roots, repliesByRoot)
+                        : Collections.emptyMap();
+
+        List<CommentResponseDto> result = new ArrayList<>(roots.size());
+        for (Comment root : roots) {
+            ResolvedAuthor ra = resolveAuthor(ctx, root, eventAuthorTypeMap, requesterMemberId);
+
+            List<CommentResponseDto> replyDtos = new ArrayList<>();
+            for (Comment rep : repliesByRoot.getOrDefault(root.getId(), List.of())) {
+                ResolvedAuthor rra = resolveAuthor(ctx, rep, eventAuthorTypeMap, requesterMemberId);
+                Long parentId = (rep.getParent() != null) ? rep.getParent().getId() : null;
+
+                replyDtos.add(new CommentResponseDto(
+                        rep.getId(),
+                        parentId,
+                        rra.content,
+                        rra.authorType,
+                        rra.memberInfo,
+                        null,
+                        rra.isMine,
+                        rra.isDeleted
+                ));
+            }
+
+            result.add(new CommentResponseDto(
+                    root.getId(),
+                    null,
+                    ra.content,
+                    ra.authorType,
+                    ra.memberInfo,
+                    replyDtos,
+                    ra.isMine,
+                    ra.isDeleted
+            ));
+        }
+        return result;
+    }
+
+    // ---------------------------
+    // DELETE (하이브리드)
+    // ---------------------------
+    @Override
     @Transactional
-    public void deleteComment(Long commentId, Long memberId) {
+    public void deleteComment(Long commentId, Long requesterMemberId) {
+        if (requesterMemberId == null) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "Login required");
+        }
+
         Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Comment not found"));
 
-        if (!memberRepository.existsById(memberId)) {
-            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
+        if (comment.isDeleted()) return; // 멱등
+
+        Long authorId = (comment.getMember() != null) ? comment.getMember().getId() : null;
+        if (authorId == null || !authorId.equals(requesterMemberId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "You can delete only your own comment");
         }
 
-        TargetType type = comment.getTargetType();
-        if (type == TargetType.BOOTH) {
-            Booth booth = boothRepository.findById(comment.getTargetId())
-                    .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found"));
-            booth.decreaseCommentsCount();
-            boothRepository.save(booth);
-        } else if (type == TargetType.EVENT) {
-            Event event = eventRepository.findById(comment.getTargetId())
-                    .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found"));
-            event.decreaseCommentsCount();
-            eventRepository.save(event);
+        TargetType targetType = comment.getTargetType();
+        Long targetId = comment.getTargetId();
+
+        int childCount = commentRepository.countByParentId(comment.getId());
+        boolean hasReplies = childCount > 0;
+
+        if (hasReplies) {
+            comment.softDelete();
+            commentRepository.save(comment);
+            decreaseCommentsCountAtomic(targetType, targetId);
+            return;
         }
+
+        Long parentId = (comment.getParent() != null) ? comment.getParent().getId() : null;
 
         commentRepository.delete(comment);
+        decreaseCommentsCountAtomic(targetType, targetId);
+
+        if (parentId != null) {
+            cleanupSoftDeletedParentIfOrphan(parentId);
+        }
     }
+
+    private void cleanupSoftDeletedParentIfOrphan(Long parentId) {
+        Comment parent = commentRepository.findById(parentId).orElse(null);
+        if (parent == null) return;
+        if (!parent.isDeleted()) return;
+
+        int remain = commentRepository.countByParentId(parentId);
+        if (remain == 0) {
+            commentRepository.delete(parent);
+        }
+    }
+
+    // ---------------------------
+    // DTO helpers
+    // ---------------------------
+    private CommentResponseDto buildSingleCommentDto(Comment comment, Long requesterMemberId) {
+        TargetContext ctx = resolveTargetContext(comment.getTargetType(), comment.getTargetId());
+
+        Map<Long, AuthorType> authorMap =
+                (ctx.eventId != null)
+                        ? buildAuthorTypeMapForEvent(ctx.eventId, List.of(comment), Map.of(comment.getRootId(), List.of()))
+                        : Collections.emptyMap();
+
+        ResolvedAuthor ra = resolveAuthor(ctx, comment, authorMap, requesterMemberId);
+
+        Long parentId = (comment.getParent() != null) ? comment.getParent().getId() : null;
+
+        return new CommentResponseDto(
+                comment.getId(),
+                parentId,
+                ra.content,
+                ra.authorType,
+                ra.memberInfo,
+                List.of(),
+                ra.isMine,
+                ra.isDeleted
+        );
+    }
+
+    private ResolvedAuthor resolveAuthor(TargetContext ctx,
+                                         Comment c,
+                                         Map<Long, AuthorType> eventAuthorTypeMap,
+                                         Long requesterMemberId) {
+
+        Long authorMemberId = (c.getMember() != null) ? c.getMember().getId() : null;
+        boolean isMine = (authorMemberId != null && requesterMemberId != null && authorMemberId.equals(requesterMemberId));
+
+        if (c.isDeleted()) {
+            return new ResolvedAuthor(AuthorType.DELETED_USER, null, false, true, DELETED_CONTENT);
+        }
+        if (Boolean.TRUE.equals(c.getIsAnonymous())) {
+            return new ResolvedAuthor(AuthorType.ANONYMOUS, null, isMine, false, c.getContent());
+        }
+        if (authorMemberId == null) {
+            return new ResolvedAuthor(AuthorType.DELETED_USER, null, false, true, DELETED_CONTENT);
+        }
+
+        AuthorType authorType = USER;
+
+        if (ctx.boothOwnerId != null) {
+            authorType = authorMemberId.equals(ctx.boothOwnerId) ? AuthorType.BOOTH_OWNER : USER;
+        } else if (ctx.eventId != null) {
+            authorType = eventAuthorTypeMap.getOrDefault(authorMemberId, USER);
+        }
+
+        CommentResponseDto.MemberInfoDto memberInfo =
+                new CommentResponseDto.MemberInfoDto(authorMemberId, c.getMember().getName());
+
+        return new ResolvedAuthor(authorType, memberInfo, isMine, false, c.getContent());
+    }
+
+    private TargetContext resolveTargetContext(TargetType type, Long targetId) {
+        if (type == TargetType.EVENT) {
+            return new TargetContext(targetId, null);
+        }
+
+        if (type == TargetType.BOOTH) {
+            Booth booth = boothRepository.findByIdWithOwner(targetId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
+            Long ownerId = (booth.getOwner() != null) ? booth.getOwner().getId() : null;
+            return new TargetContext(null, ownerId);
+        }
+
+        if (type == TargetType.BOARD) {
+            Board board = boardRepository.findByIdWithBoothOwnerAndEvent(targetId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
+
+            if (board.getBooth() != null) {
+                Long ownerId = (board.getBooth().getOwner() != null) ? board.getBooth().getOwner().getId() : null;
+                return new TargetContext(null, ownerId);
+            }
+            if (board.getEvent() != null) {
+                return new TargetContext(board.getEvent().getId(), null);
+            }
+        }
+
+        return new TargetContext(null, null);
+    }
+
+    private Map<Long, AuthorType> buildAuthorTypeMapForEvent(Long eventId,
+                                                             List<Comment> roots,
+                                                             Map<Long, List<Comment>> repliesByRoot) {
+
+        Set<Long> memberIds = new HashSet<>();
+        for (Comment root : roots) {
+            collectMemberIdForBadge(memberIds, root);
+            for (Comment rep : repliesByRoot.getOrDefault(root.getRootId(), List.of())) {
+                collectMemberIdForBadge(memberIds, rep);
+            }
+        }
+        if (memberIds.isEmpty()) return Collections.emptyMap();
+
+        List<EventRole> roles = eventRoleRepository.findByEventIdAndMemberIds(eventId, memberIds);
+
+        Map<Long, AuthorType> map = new HashMap<>();
+        for (EventRole er : roles) {
+            Long mid = er.getMember().getId();
+            map.put(mid, switch (er.getRole()) {
+                case ORGANIZER -> AuthorType.ORGANIZER;
+                case STAFF -> AuthorType.STAFF;
+                case BOOTH_OWNER -> AuthorType.BOOTH_OWNER;
+            });
+        }
+        return map;
+    }
+
+    private void collectMemberIdForBadge(Set<Long> memberIds, Comment c) {
+        if (c.isDeleted()) return;
+        if (Boolean.TRUE.equals(c.getIsAnonymous())) return;
+        if (c.getMember() == null) return;
+        memberIds.add(c.getMember().getId());
+    }
+
+    private void increaseCommentsCountAtomic(TargetType type, Long targetId) {
+        int updated;
+        if (type == TargetType.BOOTH) {
+            updated = boothRepository.updateCommentsCount(targetId, +1);
+            if (updated == 0) throw new ApiException(ErrorCode.BOOTH_NOT_FOUND);
+            return;
+        }
+        if (type == TargetType.EVENT) {
+            updated = eventRepository.updateCommentsCount(targetId, +1);
+            if (updated == 0) throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
+            return;
+        }
+        if (type == TargetType.BOARD) {
+            updated = boardRepository.updateCommentsCount(targetId, +1);
+            if (updated == 0) throw new ApiException(ErrorCode.BOARD_NOT_FOUND);
+        }
+    }
+
+    private void decreaseCommentsCountAtomic(TargetType type, Long targetId) {
+        int updated;
+        if (type == TargetType.BOOTH) {
+            updated = boothRepository.updateCommentsCount(targetId, -1);
+            if (updated == 0) throw new ApiException(ErrorCode.BOOTH_NOT_FOUND);
+            return;
+        }
+        if (type == TargetType.EVENT) {
+            updated = eventRepository.updateCommentsCount(targetId, -1);
+            if (updated == 0) throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
+            return;
+        }
+        if (type == TargetType.BOARD) {
+            updated = boardRepository.updateCommentsCount(targetId, -1);
+            if (updated == 0) throw new ApiException(ErrorCode.BOARD_NOT_FOUND);
+        }
+    }
+
+    private record TargetContext(Long eventId, Long boothOwnerId) {}
+    private record ResolvedAuthor(AuthorType authorType,
+                                  CommentResponseDto.MemberInfoDto memberInfo,
+                                  boolean isMine,
+                                  boolean isDeleted,
+                                  String content) {}
 }

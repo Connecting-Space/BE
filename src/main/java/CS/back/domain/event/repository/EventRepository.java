@@ -6,6 +6,7 @@ import CS.back.domain.member.entity.Member;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -26,4 +27,12 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
      @Query("select distinct e from Event e join fetch e.eventRoles r join fetch r.member m where m.id = :memberId and r.role in :roles")
      List<Event> findAllWithRolesByMemberIdAndRoleIn(@Param("memberId") Long memberId, @Param("roles") List<String> roles);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Event e
+        set e.commentsCount = coalesce(e.commentsCount, 0) + :delta
+        where e.id = :id
+    """)
+    int updateCommentsCount(@Param("id") Long id, @Param("delta") int delta);
 }

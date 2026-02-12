@@ -1,5 +1,6 @@
 package CS.back.domain.comment.entity;
 
+import CS.back.domain.member.entity.Member;
 import CS.back.global.entity.BaseEntity;
 import CS.back.global.entity.TargetType;
 import jakarta.persistence.*;
@@ -7,19 +8,27 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-
 @Entity
 @Table(name = "comment")
 @Getter
 @Setter
 @NoArgsConstructor
 public class Comment extends BaseEntity {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "is_anonymous", nullable = false)
+    private Boolean isAnonymous = false;
+
+    // 스레드(루트) 식별자: 루트 댓글이면 rootId = 본인 id
+    @Column(name = "root_id")
+    private Long rootId;
+
+    // 깊이: 루트=0, 대댓글=1 (나중에 2,3... 확장 가능)
+    @Column(name = "depth", nullable = false)
+    private int depth = 0;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "target_type", nullable = false)
@@ -31,32 +40,25 @@ public class Comment extends BaseEntity {
     @Column(name = "content", nullable = false, length = 2000)
     private String content;
 
-    @Column(name = "member_id", nullable = false)
-    private Long memberId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_id", nullable = false)
+    private Member member;
 
-    @Column(name = "visitor_id", nullable = true, length = 255)
-    private String visitorId;
-
-    // parent comment (nullable) - 대댓글일 경우 parent를 가리킴
+    // parent comment (nullable)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
     private Comment parent;
 
-    // 자식 댓글(대댓글)
-    @OneToMany(mappedBy = "parent", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("createdAt ASC")
-    private List<Comment> replies = new ArrayList<>();
-
-    public Comment(TargetType targetType, Long targetId, String content, Long memberId) {
+    public Comment(Boolean isAnonymous, TargetType targetType, Long targetId, String content, Member member) {
+        this.isAnonymous = (isAnonymous != null) ? isAnonymous : false;
         this.targetType = targetType;
         this.targetId = targetId;
         this.content = content;
-        this.memberId = memberId;
+        this.member = member;
     }
 
-    // helper
-    public void addReply(Comment reply) {
-        replies.add(reply);
-        reply.setParent(this);
+    // BaseTimeEntity의 deletedAt 사용
+    public void softDelete() {
+        this.markAsDeleted();
     }
 }

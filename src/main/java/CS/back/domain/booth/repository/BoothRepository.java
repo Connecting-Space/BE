@@ -61,4 +61,14 @@ where b.id in :boothIds
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Booth b set b.visitorsCount = b.visitorsCount + 1 where b.id = :id")
     int increaseVisitorsCount(@Param("id") Long id);
+
+    Boolean existsByIdAndOwnerId(Long boothId, Long ownerId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Booth b
+        set b.commentsCount = coalesce(b.commentsCount, 0) + :delta
+        where b.id = :id
+    """)
+    int updateCommentsCount(@Param("id") Long id, @Param("delta") int delta);
 }
