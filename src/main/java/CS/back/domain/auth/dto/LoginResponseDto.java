@@ -10,4 +10,6 @@ import lombok.NoArgsConstructor;
 public class LoginResponseDto {
     private String email;
     private String name;
+    /** 프로필 이미지 URL. 없으면 null */
+    private String profileImageUrl;
 }

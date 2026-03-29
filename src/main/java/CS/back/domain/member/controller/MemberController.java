@@ -5,8 +5,10 @@ import CS.back.domain.member.dto.EmailVerificationDto;
 import CS.back.domain.member.dto.EmailVerificationRequestDto;
 import CS.back.domain.member.dto.EmailVerificationResponseDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
+import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
 import CS.back.domain.member.dto.MemberSignUpResponseDto;
+import CS.back.domain.member.dto.MemberWithdrawRequestDto;
 import CS.back.domain.member.dto.MemberUpdateRequestDto;
 import CS.back.domain.member.dto.TempPasswordRequestDto;
 import CS.back.domain.member.dto.TempPasswordResponseDto;
@@ -17,15 +19,20 @@ import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/members")
@@ -35,15 +42,25 @@ public class MemberController {
 
     private final MemberService memberService;
 
-    @PostMapping("/signup")
-    public ResponseEntity<ApiResponse<MemberSignUpResponseDto>> signUp(@Valid @RequestBody MemberSignUpRequestDto requestDto) {
-        MemberSignUpResponseDto responseDto = memberService.signUp(requestDto);
+    /**
+     * multipart: part {@code data} = application/json({@link MemberSignUpRequestDto}),
+     * 선택 part {@code profileImage} = 이미지 파일.
+     */
+    @PostMapping(value = "/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<MemberSignUpResponseDto>> signUp(
+            @RequestPart("data") @Valid MemberSignUpRequestDto requestDto,
+            @RequestPart(value = "profileImage", required = false) MultipartFile profileImage
+    ) {
+        MemberSignUpResponseDto responseDto = memberService.signUp(requestDto, profileImage);
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, responseDto);
     }
 
-    @PostMapping("/admin/signup")
-    public ResponseEntity<ApiResponse<MemberSignUpResponseDto>> adminSignUp(@Valid @RequestBody MemberSignUpRequestDto requestDto) {
-        MemberSignUpResponseDto responseDto = memberService.adminSignUp(requestDto);
+    @PostMapping(value = "/admin/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<MemberSignUpResponseDto>> adminSignUp(
+            @RequestPart("data") @Valid MemberSignUpRequestDto requestDto,
+            @RequestPart(value = "profileImage", required = false) MultipartFile profileImage
+    ) {
+        MemberSignUpResponseDto responseDto = memberService.adminSignUp(requestDto, profileImage);
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, responseDto);
     }
 
@@ -69,6 +86,34 @@ public class MemberController {
         return ApiResponse.toResponseEntity(SuccessCode.OK, memberInfo);
     }
 
+    /**
+     * 소셜 최초 가입 후 주소·성별·생년월일 등 프로필 완료 (비밀번호 불필요).
+     */
+    @PatchMapping("/me/onboarding")
+    public ResponseEntity<ApiResponse<MemberInfoResponseDto>> completeOnboarding(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody MemberOnboardingRequestDto requestDto) {
+        if (memberId == null || memberId <= 0) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "유효하지 않은 사용자 정보입니다.");
+        }
+        MemberInfoResponseDto updated = memberService.completeMemberProfile(memberId, requestDto);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
+    }
+
+    /**
+     * 프로필 사진만 변경 (multipart {@code profileImage}).
+     */
+    @PatchMapping(value = "/me/profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<MemberInfoResponseDto>> updateProfileImage(
+            @AuthenticationPrincipal Long memberId,
+            @RequestPart("profileImage") MultipartFile profileImage) {
+        if (memberId == null || memberId <= 0) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "유효하지 않은 사용자 정보입니다.");
+        }
+        MemberInfoResponseDto updated = memberService.updateProfileImage(memberId, profileImage);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
+    }
+
     @PutMapping("/me")
     public ResponseEntity<ApiResponse<MemberInfoResponseDto>> updateMyInfo(
             @AuthenticationPrincipal Long memberId,
@@ -79,6 +124,21 @@ public class MemberController {
         }
         MemberInfoResponseDto updatedUserInfo = memberService.updateUserInfo(memberId, requestDto);
         return ApiResponse.toResponseEntity(SuccessCode.OK, updatedUserInfo);
+    }
+
+    /**
+     * 회원 탈퇴 (일반: 비밀번호 필요, 소셜: 비밀번호 생략). 관리자 계정은 불가.
+     */
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> withdraw(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody(required = false) MemberWithdrawRequestDto requestDto) {
+        if (memberId == null || memberId <= 0) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "유효하지 않은 사용자 정보입니다.");
+        }
+        MemberWithdrawRequestDto body = requestDto != null ? requestDto : new MemberWithdrawRequestDto();
+        memberService.withdraw(memberId, body);
+        return SuccessCode.RESOURCE_DELETED.toResponseEntity();
     }
 
     @PostMapping("/temp-password")

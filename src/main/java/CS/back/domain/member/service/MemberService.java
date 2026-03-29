@@ -5,20 +5,29 @@ import CS.back.domain.member.dto.EmailVerificationDto;
 import CS.back.domain.member.dto.EmailVerificationRequestDto;
 import CS.back.domain.member.dto.EmailVerificationResponseDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
+import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
 import CS.back.domain.member.dto.MemberSignUpResponseDto;
 import CS.back.domain.member.dto.MemberUpdateRequestDto;
+import CS.back.domain.member.dto.MemberWithdrawRequestDto;
 import CS.back.domain.member.dto.TempPasswordRequestDto;
 import CS.back.domain.member.dto.TempPasswordResponseDto;
+import org.springframework.web.multipart.MultipartFile;
 
 public interface MemberService {
-    MemberSignUpResponseDto signUp(MemberSignUpRequestDto requestDto);
-    MemberSignUpResponseDto adminSignUp(MemberSignUpRequestDto requestDto);
+    MemberSignUpResponseDto signUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage);
+
+    MemberSignUpResponseDto adminSignUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage);
     EmailCheckResponseDto checkEmail(String email);
     MemberInfoResponseDto getMemberInfoById(Long memberId);
+    MemberInfoResponseDto completeMemberProfile(Long memberId, MemberOnboardingRequestDto requestDto);
     MemberInfoResponseDto updateUserInfo(Long memberId, MemberUpdateRequestDto requestDto);
+
+    MemberInfoResponseDto updateProfileImage(Long memberId, MultipartFile profileImage);
     TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto);
     EmailVerificationResponseDto sendEmailVerificationCode(EmailVerificationRequestDto requestDto);
     EmailVerificationResponseDto verifyEmailCode(EmailVerificationDto requestDto);
     boolean isAdmin(Long memberId);
+
+    void withdraw(Long memberId, MemberWithdrawRequestDto requestDto);
 }

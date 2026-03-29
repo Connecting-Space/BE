@@ -1,6 +1,6 @@
 package CS.back.domain.event.mapper;
 
-import CS.back.domain.event.dto.CreateRequestDto;
+import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
 import lombok.experimental.UtilityClass;
@@ -8,7 +8,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class EventMapper {
 
-    public static Event toEntity(CreateRequestDto requestDto, String eventImageUrl) {
+    public static Event toEntity(EventCreateRequestDto requestDto, String eventImageUrl) {
         Event event = new Event();
         event.setTitle(requestDto.getTitle());
         event.setDescription(requestDto.getDescription());
@@ -41,8 +41,10 @@ public class EventMapper {
         if (event.getEventRoles() != null) {
             for (CS.back.domain.event.entity.EventRole role : event.getEventRoles()) {
                 if (role.getRole() == CS.back.domain.event.entity.EventRoleType.ORGANIZER) {
-                    dto.setHostId(role.getMember().getId());
-                    dto.setHostName(role.getMember().getName());
+                    var host = role.getMember();
+                    dto.setHostId(host.getId());
+                    dto.setHostName(host.getName());
+                    dto.setHostProfileImageUrl(host.getProfileImageUrl());
                     break;
                 }
             }

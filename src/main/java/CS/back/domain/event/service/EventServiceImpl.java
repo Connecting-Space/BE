@@ -4,13 +4,12 @@ import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.dto.LinkDto;
 import CS.back.domain.booth.repository.BoothLinkRepository;
 import CS.back.domain.booth.repository.BoothRepository;
-import CS.back.domain.event.dto.CreateRequestDto;
+import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
-import CS.back.domain.event.dto.UpdateRequestDto;
+import CS.back.domain.event.dto.EventUpdateRequestDto;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
-import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
@@ -22,7 +21,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,7 +50,7 @@ public class EventServiceImpl implements EventService {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
         }
 
-        CreateRequestDto requestDto = objectMapper.readValue(eventData, CreateRequestDto.class);
+        EventCreateRequestDto requestDto = objectMapper.readValue(eventData, EventCreateRequestDto.class);
 
         // 이미지 업로드
         String pathPrefix = "event_images/" + requestDto.getTitle();
@@ -74,7 +72,7 @@ public class EventServiceImpl implements EventService {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
         }
 
-        UpdateRequestDto requestDto = objectMapper.readValue(eventData, UpdateRequestDto.class);
+        EventUpdateRequestDto requestDto = objectMapper.readValue(eventData, EventUpdateRequestDto.class);
 
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));

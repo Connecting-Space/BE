@@ -12,7 +12,10 @@ public class AuthMapper {
      * User 엔티티를 UserLoginResponseDto로 변환
      */
     public LoginResponseDto toLoginResponseDto(Member member) {
-        return new LoginResponseDto(member.getEmail(), member.getName());
+        return new LoginResponseDto(
+                member.getEmail(),
+                member.getName(),
+                member.getProfileImageUrl());
     }
 
 }

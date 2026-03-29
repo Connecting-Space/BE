@@ -31,6 +31,7 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
     select new CS.back.domain.booth.dto.BoothResponseDto(
         b.id,
         o.name,
+        o.profileImageUrl,
         b.name,
         b.title,
         b.description,

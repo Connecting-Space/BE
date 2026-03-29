@@ -5,15 +5,27 @@ import CS.back.domain.member.dto.EmailVerificationDto;
 import CS.back.domain.member.dto.EmailVerificationRequestDto;
 import CS.back.domain.member.dto.EmailVerificationResponseDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
+import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
 import CS.back.domain.member.dto.MemberSignUpResponseDto;
+import CS.back.domain.board.repository.BoardRepository;
+import CS.back.domain.board.service.BoardService;
+import CS.back.domain.booth.repository.BoothRepository;
+import CS.back.domain.booth.service.BoothService;
+import CS.back.domain.comment.repository.CommentRepository;
+import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.eventLike.repository.EventLikeRepository;
 import CS.back.domain.member.dto.MemberUpdateRequestDto;
+import CS.back.domain.member.dto.MemberWithdrawRequestDto;
 import CS.back.domain.member.dto.TempPasswordRequestDto;
 import CS.back.domain.member.dto.TempPasswordResponseDto;
 import CS.back.domain.member.entity.Member;
+import CS.back.domain.member.entity.OAuthProvider;
 import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.mapper.MemberMapper;
 import CS.back.domain.member.repository.MemberRepository;
+import CS.back.global.S3.S3UploadUtil;
+import CS.back.global.S3.service.S3AsyncService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import java.security.SecureRandom;
@@ -22,30 +34,45 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 @Slf4j
-public class MemberServiceImpl implements MemberService{
+public class MemberServiceImpl implements MemberService {
+
+    private static final String MEMBER_PROFILE_S3_PREFIX = "member_profile/signup";
+    private static final String MEMBER_PROFILE_ACCOUNT_S3_PREFIX = "member_profile/account";
 
     private final MemberRepository memberRepository;
     private final MemberMapper memberMapper;
     private final PasswordEncoder passwordEncoder;
     private final EmailVerificationStore emailVerificationStore;
     private final EmailService emailService;
+    private final S3UploadUtil s3UploadUtil;
+    private final EventLikeRepository eventLikeRepository;
+    private final CommentRepository commentRepository;
+    private final EventRoleRepository eventRoleRepository;
+    private final BoardRepository boardRepository;
+    private final BoardService boardService;
+    private final BoothRepository boothRepository;
+    private final BoothService boothService;
+    private final S3AsyncService s3AsyncService;
 
     @Override
     @Transactional
-    public MemberSignUpResponseDto signUp(MemberSignUpRequestDto requestDto) {
+    public MemberSignUpResponseDto signUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage) {
         // 이메일 중복 확인
         if (memberRepository.findByEmail(requestDto.getEmail()).isPresent()) {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
-        // Member 엔티티 생성
-        Member member = memberMapper.toEntity(requestDto);
+        String profileImageUrl = uploadProfileImageIfPresent(profileImage);
+
+        Member member = memberMapper.toEntity(requestDto, profileImageUrl);
         Member savedMember = memberRepository.save(member);
 
         return memberMapper.toSignUpResponseDto(savedMember);
@@ -53,17 +80,30 @@ public class MemberServiceImpl implements MemberService{
 
     @Override
     @Transactional
-    public MemberSignUpResponseDto adminSignUp(MemberSignUpRequestDto requestDto) {
+    public MemberSignUpResponseDto adminSignUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage) {
         // 이메일 중복 확인
         if (memberRepository.findByEmail(requestDto.getEmail()).isPresent()) {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
-        // Member 엔티티 생성
-        Member member = memberMapper.toAdminEntity(requestDto);
+        String profileImageUrl = uploadProfileImageIfPresent(profileImage);
+
+        Member member = memberMapper.toAdminEntity(requestDto, profileImageUrl);
         Member savedMember = memberRepository.save(member);
 
         return memberMapper.toSignUpResponseDto(savedMember);
+    }
+
+    /** 비어 있으면 null. 있으면 image/* 만 허용 후 {@link S3UploadUtil#uploadSync} 업로드. */
+    private String uploadProfileImageIfPresent(MultipartFile profileImage) {
+        if (profileImage == null || profileImage.isEmpty()) {
+            return null;
+        }
+        String contentType = profileImage.getContentType();
+        if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "프로필 이미지는 이미지 파일만 업로드할 수 있습니다.");
+        }
+        return s3UploadUtil.uploadSync(profileImage, MEMBER_PROFILE_S3_PREFIX, null);
     }
 
     @Override
@@ -119,6 +159,47 @@ public class MemberServiceImpl implements MemberService{
             log.error("사용자 정보 조회 중 예상치 못한 오류: userId={}", memberId, e);
             throw new ApiException(ErrorCode.INTERNAL_SERVER_ERROR, "사용자 정보 조회 중 오류가 발생했습니다.");
         }
+    }
+
+    @Override
+    @Transactional
+    public MemberInfoResponseDto completeMemberProfile(Long memberId, MemberOnboardingRequestDto requestDto) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        member.completeProfileDetails(
+                requestDto.getName(),
+                requestDto.getAddress(),
+                requestDto.getGender(),
+                requestDto.getBirthday()
+        );
+
+        Member saved = memberRepository.save(member);
+        return memberMapper.toMemberInfoResponseDto(saved);
+    }
+
+    @Override
+    @Transactional
+    public MemberInfoResponseDto updateProfileImage(Long memberId, MultipartFile profileImage) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        if (profileImage == null || profileImage.isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "프로필 이미지 파일을 선택해 주세요.");
+        }
+        String contentType = profileImage.getContentType();
+        if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "프로필 이미지는 이미지 파일만 업로드할 수 있습니다.");
+        }
+
+        String newUrl = s3UploadUtil.uploadSync(profileImage, MEMBER_PROFILE_ACCOUNT_S3_PREFIX, null);
+        String oldUrl = member.getProfileImageUrl();
+        if (StringUtils.hasText(oldUrl)) {
+            s3AsyncService.deleteFile(oldUrl);
+        }
+        member.updateProfileImageUrl(newUrl);
+        Member saved = memberRepository.save(member);
+        return memberMapper.toMemberInfoResponseDto(saved);
     }
 
     @Override
@@ -233,6 +314,53 @@ public class MemberServiceImpl implements MemberService{
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
         return member.getRole() == Role.ADMIN;
+    }
+
+    @Override
+    @Transactional
+    public void withdraw(Long memberId, MemberWithdrawRequestDto requestDto) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        if (member.getRole() == Role.ADMIN) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "관리자 계정은 탈퇴할 수 없습니다.");
+        }
+
+        boolean isLocal = member.getOauthProvider() == null || member.getOauthProvider() == OAuthProvider.LOCAL;
+        if (isLocal) {
+            if (!StringUtils.hasText(requestDto.getPassword())) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "일반 회원 탈퇴 시 비밀번호를 입력해 주세요.");
+            }
+            if (member.getPassword() == null
+                    || !passwordEncoder.matches(requestDto.getPassword(), member.getPassword())) {
+                throw new ApiException(ErrorCode.INVALID_PASSWORD);
+            }
+        }
+
+        if (StringUtils.hasText(member.getProfileImageUrl())) {
+            s3AsyncService.deleteFile(member.getProfileImageUrl());
+        }
+
+        eventLikeRepository.deleteByMemberId(memberId);
+        commentRepository.deleteRepliesWhereParentAuthoredByMember(memberId);
+        commentRepository.deleteByMemberId(memberId);
+        eventRoleRepository.deleteByMemberId(memberId);
+
+        var boardIds = boardRepository.findByAuthor_Id(memberId).stream()
+                .map(b -> b.getId())
+                .toList();
+        for (Long boardId : boardIds) {
+            boardService.deleteBoard(boardId, memberId).join();
+        }
+
+        var boothIds = boothRepository.findAllByOwnerIdWithOwner(memberId).stream()
+                .map(b -> b.getId())
+                .toList();
+        for (Long boothId : boothIds) {
+            boothService.deleteBooth(memberId, boothId);
+        }
+
+        memberRepository.hardDeleteById(memberId);
     }
 }
 

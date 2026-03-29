@@ -14,5 +14,7 @@ public class BoardResponseDto {
     private String description;
     private String tag;
     private String authorName;
+    /** 작성자 프로필 이미지. 없으면 null */
+    private String authorProfileImageUrl;
     private List<BoardDocument.ContentDto> contents;
 }

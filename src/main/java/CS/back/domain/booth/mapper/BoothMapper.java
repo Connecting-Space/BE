@@ -51,9 +51,11 @@ public class BoothMapper {
                 .map(l -> new LinkDto(l.getLabel(), l.getUrl()))
                 .toList();
 
+        Member owner = booth.getOwner();
         return BoothResponseDto.builder()
                 .id(booth.getId())
-                .ownerName(booth.getOwner().getName())
+                .ownerName(owner != null ? owner.getName() : null)
+                .ownerProfileImageUrl(owner != null ? owner.getProfileImageUrl() : null)
                 .name(booth.getName())
                 .title(booth.getTitle())
                 .description(booth.getDescription())

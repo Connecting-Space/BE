@@ -35,6 +35,12 @@ public class AuthServiceImpl implements AuthService {
         Member member = memberRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND, "존재하지 않는 이메일입니다."));
 
+        // 소셜 전용 계정
+        if (member.getPassword() == null) {
+            log.warn("로그인 실패 - 소셜 가입 계정: email={}", request.getEmail());
+            throw new ApiException(ErrorCode.INVALID_PASSWORD, "소셜 로그인으로 가입한 계정입니다. 구글·네이버·카카오 로그인을 이용해 주세요.");
+        }
+
         // 비밀번호 일치 확인
         if (!passwordEncoder.matches(request.getPassword(), member.getPassword())) {
             log.warn("로그인 실패 - 비밀번호 불일치: email={}", request.getEmail());

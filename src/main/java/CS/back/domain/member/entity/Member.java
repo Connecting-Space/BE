@@ -17,6 +17,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.ColumnDefault;
+import org.springframework.util.StringUtils;
 
 @Entity
 @Getter
@@ -28,24 +30,44 @@ public class Member extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "email", nullable = false, unique = true, length = 50)
+    @Column(name = "email", nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(name = "password", nullable = false)
+    /** 소셜 전용 가입 시 null (로그인은 소셜만 사용) */
+    @Column(name = "password")
     private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "oauth_provider", length = 20)
+    private OAuthProvider oauthProvider;
+
+    /** 제공자 쪽 고유 사용자 식별자 (sub / id 등) */
+    @Column(name = "oauth_provider_id", length = 128)
+    private String oauthProviderId;
 
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "address", nullable = false)
+    /** 소셜 온보딩 전까지 null 가능 */
+    @Column(name = "address")
     private String address;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "gender", nullable = false)
+    @Column(name = "gender")
     private Gender gender;
 
-    @Column(name = "birthday", nullable = false)
+    /** 소셜 온보딩 전까지 null 가능 */
+    @Column(name = "birthday")
     private String birthday;
+
+    /** LOCAL 가입·관리자 생성은 true, 소셜 최초 가입은 false 후 온보딩에서 true */
+    @Column(name = "profile_completed", nullable = false)
+    @ColumnDefault("true")
+    private boolean profileCompleted;
+
+    /** S3 등 프로필 이미지 전체 URL */
+    @Column(name = "profile_image_url", length = 2048)
+    private String profileImageUrl;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false)
@@ -56,7 +78,15 @@ public class Member extends BaseEntity {
     @OneToMany(mappedBy = "member", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private List<EventRole> eventRoles = new ArrayList<>();
 
-    public static Member createMember(String email, String password, String name, String address, Gender gender, String birthday) {
+    public static Member createMember(
+            String email,
+            String password,
+            String name,
+            String address,
+            Gender gender,
+            String birthday,
+            String profileImageUrl
+    ) {
         return Member.builder()
                 .email(email)
                 .password(password)
@@ -64,14 +94,26 @@ public class Member extends BaseEntity {
                 .address(address)
                 .gender(gender)
                 .birthday(birthday)
+                .profileCompleted(true)
+                .profileImageUrl(profileImageUrl)
                 .role(Role.USER)
+                .oauthProvider(OAuthProvider.LOCAL)
+                .oauthProviderId(null)
                 .build();
     }
 
     /*
      * 관리자 생성 메서드 (역할: ADMIN)
      */
-    public static Member createAdmin(String email, String password, String name, String address, Gender gender, String birthday) {
+    public static Member createAdmin(
+            String email,
+            String password,
+            String name,
+            String address,
+            Gender gender,
+            String birthday,
+            String profileImageUrl
+    ) {
         return Member.builder()
                 .email(email)
                 .password(password)
@@ -79,7 +121,30 @@ public class Member extends BaseEntity {
                 .address(address)
                 .gender(gender)
                 .birthday(birthday)
+                .profileCompleted(true)
+                .profileImageUrl(profileImageUrl)
                 .role(Role.ADMIN)
+                .oauthProvider(OAuthProvider.LOCAL)
+                .oauthProviderId(null)
+                .build();
+    }
+
+    /**
+     * 소셜(OAuth2) 신규 가입용. 비밀번호 미사용. 주소·성별·생일은 온보딩에서 입력.
+     */
+    public static Member createOAuthMember(String email, String name, OAuthProvider provider, String providerId) {
+        return Member.builder()
+                .email(email)
+                .password(null)
+                .name(name)
+                .address(null)
+                .gender(null)
+                .birthday(null)
+                .profileCompleted(false)
+                .profileImageUrl(null)
+                .role(Role.USER)
+                .oauthProvider(provider)
+                .oauthProviderId(providerId)
                 .build();
     }
 
@@ -99,6 +164,20 @@ public class Member extends BaseEntity {
         this.address = address;
         this.gender = gender;
         this.birthday = birthday;
+        this.profileCompleted = true;
+    }
+
+    /**
+     * 소셜 온보딩 등 비밀번호 없이 프로필 필수 항목만 채울 때.
+     */
+    public void completeProfileDetails(String name, String address, Gender gender, String birthday) {
+        if (StringUtils.hasText(name)) {
+            this.name = name;
+        }
+        this.address = address;
+        this.gender = gender;
+        this.birthday = birthday;
+        this.profileCompleted = true;
     }
 
     /*
@@ -106,6 +185,10 @@ public class Member extends BaseEntity {
      */
     public void updatePassword(String password) {
         this.password = password;
+    }
+
+    public void updateProfileImageUrl(String profileImageUrl) {
+        this.profileImageUrl = profileImageUrl;
     }
 
     // EventRole 헬퍼

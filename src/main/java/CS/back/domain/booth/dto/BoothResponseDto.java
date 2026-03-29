@@ -17,6 +17,8 @@ public class BoothResponseDto {
 
     private Long id;
     private String ownerName;
+    /** 부스 소유자 프로필 이미지. 없으면 null */
+    private String ownerProfileImageUrl;
     private String name;
     private String title;
     private String link;
@@ -36,6 +38,7 @@ public class BoothResponseDto {
     public BoothResponseDto(
             Long id,
             String ownerName,
+            String ownerProfileImageUrl,
             String name,
             String title,
             String description,
@@ -50,6 +53,7 @@ public class BoothResponseDto {
     ) {
         this.id = id;
         this.ownerName = ownerName;
+        this.ownerProfileImageUrl = ownerProfileImageUrl;
         this.name = name;
         this.title = title;
         this.description = description;

@@ -3,8 +3,6 @@ package CS.back.domain.board.mapper;
 import CS.back.domain.board.dto.BoardResponseDto;
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.board.entity.BoardDocument;
-import CS.back.domain.event.dto.CreateRequestDto;
-import CS.back.domain.event.entity.Event;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -21,6 +19,7 @@ public class BoardMapper {
         dto.setDescription(document.getDescription());
         dto.setTag(board.getTag());
         dto.setAuthorName(board.getAuthor().getName());
+        dto.setAuthorProfileImageUrl(board.getAuthor().getProfileImageUrl());
         dto.setContents(document.getContents());
         return dto;
     }

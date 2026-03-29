@@ -17,7 +17,11 @@ public class MemberInfoResponseDto {
     private String address;
     private Gender gender;
     private String birthday;
+    private boolean profileCompleted;
+    private String profileImageUrl;
     private String role;
     private String createdAt;
     private String updatedAt;
+    /** {@code LOCAL} 또는 소셜 제공자명. null 이면 일반(LOCAL) 회원으로 간주. */
+    private String oauthProvider;
 }

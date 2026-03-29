@@ -18,6 +18,8 @@ public interface BoardRepository extends JpaRepository<Board,Long> {
 
     List<Board> findByEventId(Long eventId);
 
+    List<Board> findByAuthor_Id(Long authorId);
+
     @Query("""
         select b
         from Board b

@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class MemberSignUpResponseDto {
     private String email;
-
     private String name;
+    /** 업로드한 경우 S3 URL, 없으면 null */
+    private String profileImageUrl;
 }
