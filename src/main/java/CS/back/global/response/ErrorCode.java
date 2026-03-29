@@ -13,36 +13,32 @@ public enum ErrorCode {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "400", "잘못된 요청입니다."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "401", "인증이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "403", "금지된 요청입니다."),
+
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4091", "이미 존재하는 이메일입니다."),
-    PHONE_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4092", "이미 존재하는 전화번호입니다."),
-    NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4093", "이미 사용 중인 닉네임입니다."),
-    STUDENT_ID_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4094", "이미 사용중인 학번입니다."),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER4041", "존재하지 않는 이메일입니다."),
     INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "MEMBER4042", "비밀번호가 맞지 않습니다."),
     INVALID_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_001", "유효하지 않은 JWT 토큰입니다."),
     MISSING_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_002", "쿠키에 accessToken이 존재하지 않습니다."),
 
-    SHORTS_NOT_FOUND(HttpStatus.NOT_FOUND, "SHORTS4041", "존재하지 않는 쇼츠입니다."),
-
-    SHORTS_CREATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "SHORTS5001", "쇼츠 생성에 실패했습니다."),
-
-    QNA_NOT_FOUND(HttpStatus.NOT_FOUND, "QNA4041", "존재하지 않는 Q&A입니다."),
-
-    PARENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PARENT4041", "존재하지 않는 부모 댓글입니다."),
-
-    COURSE_NOT_FOUND(HttpStatus.NOT_FOUND, "COURSE4041", "존재하지 않는 과목입니다."),
-
-    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "NOTICE4041", "존재하지 않는 공지사항입니다."),
-
-    POST_NOT_FOUND(HttpStatus.NOT_FOUND, "POST4041", "존재하지 않는 게시글입니다."),
-    VIDEO_NOT_FOUND(HttpStatus.NOT_FOUND, "VIDEO4041", "존재하지 않는 영상입니다."),
-
+    // Board
     BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "ENTITY4041", "존재하지 않는 게시글입니다."),
     BOARD_DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ENTITY4042", "존재하지 않는 게시글 내용입니다."),
 
+    // Event
     EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "EVENT4041", "존재하지 않는 이벤트입니다."),
 
+    // Booth
     BOOTH_NOT_FOUND(HttpStatus.NOT_FOUND, "BOOTH4041", "존재하지 않는 부스입니다."),
+
+    // Schedule
+    INVALID_SCHEDULE_TIME(HttpStatus.BAD_REQUEST, "SCHEDULE4001", "일정의 시작 시간은 종료 시간보다 이전이어야 합니다."),
+    INVALID_SCHEDULE_RANGE(HttpStatus.BAD_REQUEST, "SCHEDULE4002", "일정은 이벤트 기간 내에 있어야 합니다."),
+    SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND, "SCHEDULE4041", "존재하지 않는 일정입니다."),
+    INVALID_NOTIFICATION_SETTING_1(HttpStatus.BAD_REQUEST, "SCHEDULE4003", "알림이 활성화된 경우, 알림 시간은 양수여야 합니다."),
+    INVALID_NOTIFICATION_SETTING_2(HttpStatus.BAD_REQUEST, "SCHEDULE4004", "알림이 비활성화된 경우, 알림 시간은 null이어야 합니다."),
+    INVALID_SCHEDULE_ORDER_GROUP(HttpStatus.BAD_REQUEST, "SCHEDULE4005", "일정 순서 그룹이 유효하지 않습니다."),
+    INVALID_SCHEDULE_ORDER_REQUEST(HttpStatus.BAD_REQUEST, "SCHEDULE4006", "일정 순서 그룹 요청이 유효하지 않습니다." ),
+    // additional error codes can be added here
 
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "400", "잘못된 요청입니다.");
 
