@@ -1,11 +1,12 @@
 package CS.back.domain.event.dto;
 
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class UpdateRequestDto {
+public class EventUpdateRequestDto {
 
     private Long id;
 
@@ -13,9 +14,9 @@ public class UpdateRequestDto {
 
     private String description;
 
-    private String startDate;
+    private LocalDateTime startDate;
 
-    private String endDate;
+    private LocalDateTime endDate;
 
     private String location;
 }

@@ -18,6 +18,7 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.CollectionTable;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -73,10 +74,10 @@ public class Event extends BaseEntity {
     private List<String> imageUrls = new ArrayList<>();
 
     @Column(name = "startDate", nullable = false)
-    private String startDate;
+    private LocalDateTime startDate;
 
     @Column(name = "endDate", nullable = false)
-    private String endDate;
+    private LocalDateTime endDate;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)

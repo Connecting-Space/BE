@@ -1,6 +1,7 @@
 package CS.back.domain.event.dto;
 
 import CS.back.domain.event.entity.Status;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
@@ -15,13 +16,14 @@ public class EventResponseDto {
 
     private String description;
 
-    private String startDate;
+    private LocalDateTime startDate;
 
-    private String endDate;
+    private LocalDateTime endDate;
 
     private Status status;
 
     private String location;
+
     private String mapLayout;
 
     private Integer viewCount;
@@ -40,4 +42,6 @@ public class EventResponseDto {
 
     private Long hostId;
     private String hostName;
+    /** 주최자(ORGANIZER) 프로필 이미지. 없으면 null */
+    private String hostProfileImageUrl;
 }
