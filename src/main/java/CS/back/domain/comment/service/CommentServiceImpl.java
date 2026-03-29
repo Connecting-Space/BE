@@ -52,6 +52,8 @@ public class CommentServiceImpl implements CommentService {
 
         TargetType type = TargetType.valueOf(dto.getTargetType().toUpperCase());
 
+        validateCommentTargetType(type);
+
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
@@ -109,6 +111,9 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional(readOnly = true)
     public List<CommentResponseDto> getComments(TargetType type, Long targetId, Long requesterMemberId) {
+
+        validateCommentTargetType(type);
+
         // 기본: 루트 20개
         List<Long> rootIds = commentRepository.findRootIds(type, targetId, PageRequest.of(0, 20));
         if (rootIds.isEmpty()) return Collections.emptyList();
@@ -230,7 +235,7 @@ public class CommentServiceImpl implements CommentService {
 
         Map<Long, AuthorType> authorMap =
                 (ctx.eventId != null)
-                        ? buildAuthorTypeMapForEvent(ctx.eventId, List.of(comment), Map.of(comment.getRootId(), List.of()))
+                        ? buildAuthorTypeMapForEvent(ctx.eventId, List.of(comment), emptyRepliesByRoot(comment.getRootId()))
                         : Collections.emptyMap();
 
         ResolvedAuthor ra = resolveAuthor(ctx, comment, authorMap, requesterMemberId);
@@ -276,7 +281,11 @@ public class CommentServiceImpl implements CommentService {
         }
 
         CommentResponseDto.MemberInfoDto memberInfo =
-                new CommentResponseDto.MemberInfoDto(authorMemberId, c.getMember().getName());
+                new CommentResponseDto.MemberInfoDto(
+                        authorMemberId,
+                        c.getMember().getName(),
+                        c.getMember().getProfileImageUrl()
+                );
 
         return new ResolvedAuthor(authorType, memberInfo, isMine, false, c.getContent());
     }
@@ -316,7 +325,8 @@ public class CommentServiceImpl implements CommentService {
         Set<Long> memberIds = new HashSet<>();
         for (Comment root : roots) {
             collectMemberIdForBadge(memberIds, root);
-            for (Comment rep : repliesByRoot.getOrDefault(root.getRootId(), List.of())) {
+            // replies 맵 키는 스레드 루트 comment id. 루트의 rootId 가 null인 레거시 행도 root.getId()로 조회해야 함
+            for (Comment rep : repliesByRoot.getOrDefault(root.getId(), List.of())) {
                 collectMemberIdForBadge(memberIds, rep);
             }
         }
@@ -385,4 +395,22 @@ public class CommentServiceImpl implements CommentService {
                                   boolean isMine,
                                   boolean isDeleted,
                                   String content) {}
+
+    private void validateCommentTargetType(TargetType type) {
+        if(type == TargetType.COMMENT) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Cannot comment on a comment");
+        }
+
+        if(!(type == TargetType.BOOTH || type == TargetType.EVENT || type == TargetType.BOARD)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Unsupported targetType for comments");
+        }
+    }
+
+    /** Map.of 는 null 키를 허용하지 않아 rootId 가 비어 있으면 NPE 가 난다 */
+    private static Map<Long, List<Comment>> emptyRepliesByRoot(Long rootId) {
+        if (rootId == null) {
+            return Collections.emptyMap();
+        }
+        return Collections.singletonMap(rootId, List.of());
+    }
 }
