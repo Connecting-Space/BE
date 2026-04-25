@@ -132,7 +132,9 @@ public class SecurityConfig {
                 "http://localhost:3000",
                 "http://localhost:8082",
                 "https://connecting-space.vercel.app",
-                "https://*.vercel.app"
+                "https://*.vercel.app",
+                "https://app.connecting-space-back.cloud",
+                "https://*.connecting-space-back.cloud"
         ));
 
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
