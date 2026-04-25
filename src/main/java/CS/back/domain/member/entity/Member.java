@@ -159,7 +159,9 @@ public class Member extends BaseEntity {
      * 사용자 정보 업데이트
      */
     public void updateMemberInfo(String password, String name, String address, Gender gender, String birthday) {
-        this.password = password;
+        if (StringUtils.hasText(password)) {
+            this.password = password;
+        }
         this.name = name;
         this.address = address;
         this.gender = gender;

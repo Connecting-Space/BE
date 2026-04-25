@@ -12,7 +12,6 @@ import lombok.Setter;
 @Setter
 public class MemberUpdateRequestDto {
 
-    @NotBlank(message = "비밀번호는 필수 항목입니다.")
     @Size(min = 8, message = "비밀번호는 최소 8자 이상이어야 합니다.")
     @Pattern(
             regexp = "^(?=.*[a-z])(?=.*\\d)(?=.*[@$!%*?&])[a-z\\d@$!%*?&]+$",
@@ -25,9 +24,6 @@ public class MemberUpdateRequestDto {
 
     @NotBlank(message = "주소는 필수 항목입니다.")
     private String address;
-
-    @NotBlank(message = "전화번호는 필수 항목입니다.")
-    private String phone;
 
     @NotNull(message = "성별은 필수 항목입니다.")
     private Gender gender;

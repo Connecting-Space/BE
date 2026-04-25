@@ -216,8 +216,16 @@ public class MemberServiceImpl implements MemberService {
             Member member = memberRepository.findById(memberId)
                     .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
-            // 비밀번호 암호화
-            String encodedPassword = passwordEncoder.encode(requestDto.getPassword());
+            boolean isLocal =
+                    member.getOauthProvider() == null || member.getOauthProvider() == OAuthProvider.LOCAL;
+            if (isLocal && !StringUtils.hasText(requestDto.getPassword())) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "일반 회원은 프로필 저장 시 비밀번호 확인이 필요합니다.");
+            }
+
+            // 소셜 회원은 비밀번호 없이 저장 가능
+            String encodedPassword = StringUtils.hasText(requestDto.getPassword())
+                    ? passwordEncoder.encode(requestDto.getPassword())
+                    : null;
 
             // 사용자 정보 업데이트
             member.updateMemberInfo(
