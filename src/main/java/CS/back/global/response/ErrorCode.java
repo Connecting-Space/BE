@@ -23,6 +23,7 @@ public enum ErrorCode {
     // Board
     BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "ENTITY4041", "존재하지 않는 게시글입니다."),
     BOARD_DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ENTITY4042", "존재하지 않는 게시글 내용입니다."),
+    INVALID_BOARD_SCOPE(HttpStatus.BAD_REQUEST, "ENTITY4001", "게시글 범위가 유효하지 않습니다."),
 
     // Event
     EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "EVENT4041", "존재하지 않는 이벤트입니다."),
@@ -38,7 +39,11 @@ public enum ErrorCode {
     INVALID_NOTIFICATION_SETTING_2(HttpStatus.BAD_REQUEST, "SCHEDULE4004", "알림이 비활성화된 경우, 알림 시간은 null이어야 합니다."),
     INVALID_SCHEDULE_ORDER_GROUP(HttpStatus.BAD_REQUEST, "SCHEDULE4005", "일정 순서 그룹이 유효하지 않습니다."),
     INVALID_SCHEDULE_ORDER_REQUEST(HttpStatus.BAD_REQUEST, "SCHEDULE4006", "일정 순서 그룹 요청이 유효하지 않습니다." ),
-    // additional error codes can be added here
+
+    // Evaluation
+    DUPLICATE_RESOURCE(HttpStatus.BAD_REQUEST, "EVALUATION4001", "이미 존재하는 리소스입니다."),
+    EVALUATION_TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "EVALUATION4041", "존재하지 않는 평가 템플릿입니다."),
+    EVALUATION_ASSIGNMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "EVALUATION4042", "존재하지 않는 평가 배정입니다."),
 
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "400", "잘못된 요청입니다.");
 

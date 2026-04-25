@@ -7,5 +7,6 @@ public enum AuthorType {
 
     BOOTH_OWNER,
     ORGANIZER,
+    JUDGE,
     STAFF,
 }

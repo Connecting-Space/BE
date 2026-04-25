@@ -1,5 +1,6 @@
 package CS.back.domain.event.controller;
 
+import CS.back.domain.event.dto.EventMemberLookupDto;
 import CS.back.domain.event.dto.EventRoleDto;
 import CS.back.domain.event.service.EventRoleService;
 import CS.back.global.response.ApiResponse;
@@ -26,7 +27,12 @@ public class EventRoleController {
             @RequestParam Long targetMemberId,
             @RequestParam String role) {
         var er = eventRoleService.assignRole(operatorMemberId, eventId, targetMemberId, role);
-        EventRoleDto dto = new EventRoleDto(er.getMember().getId(), er.getEvent().getId(), er.getRole());
+        EventRoleDto dto =
+                new EventRoleDto(
+                        er.getMember().getId(),
+                        er.getEvent().getId(),
+                        er.getRole(),
+                        er.getMember().getName());
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, dto);
     }
 
@@ -38,7 +44,22 @@ public class EventRoleController {
             @RequestParam Long targetMemberId,
             @RequestParam String role) {
         var er = eventRoleService.changeRole(operatorMemberId, eventId, targetMemberId, role);
-        EventRoleDto dto = new EventRoleDto(er.getMember().getId(), er.getEvent().getId(), er.getRole());
+        EventRoleDto dto =
+                new EventRoleDto(
+                        er.getMember().getId(),
+                        er.getEvent().getId(),
+                        er.getRole(),
+                        er.getMember().getName());
+        return ApiResponse.toResponseEntity(SuccessCode.OK, dto);
+    }
+
+    @PreAuthorize("@auth.isAdmin(#operatorMemberId) or @eventRoleAuth.hasOrganizerRole(#operatorMemberId, #eventId)")
+    @GetMapping("/member-lookup")
+    public ResponseEntity<ApiResponse<EventMemberLookupDto>> lookupMemberForRoleManagement(
+            @AuthenticationPrincipal Long operatorMemberId,
+            @PathVariable Long eventId,
+            @RequestParam Long targetMemberId) {
+        EventMemberLookupDto dto = eventRoleService.lookupMemberForRoleManagement(eventId, targetMemberId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, dto);
     }
 

@@ -1,25 +1,41 @@
 package CS.back.domain.booth.service;
 
+import CS.back.domain.board.service.BoardService;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.dto.UpdateRequestDto;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.mapper.BoothMapper;
 import CS.back.domain.booth.repository.BoothRepository;
+import CS.back.domain.boothLike.repository.BoothLikeRepository;
 import CS.back.domain.booth.dto.CreateRequestDto;
+import CS.back.domain.comment.repository.CommentRepository;
+import CS.back.domain.evaluation.entity.Evaluation;
+import CS.back.domain.evaluation.entity.EvaluationAssignment;
+import CS.back.domain.evaluation.entity.EvaluationTargetType;
+import CS.back.domain.evaluation.repository.EvaluationAssignmentRepository;
+import CS.back.domain.evaluation.repository.EvaluationRepository;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventBoothSlotAssignment;
+import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.service.EventRoleService;
+import CS.back.domain.map.entity.MapLayout;
+import CS.back.domain.map.repository.MapLayoutRepository;
+import CS.back.domain.map.util.ReactFlowMapLayoutPatcher;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
+import CS.back.global.entity.TargetType;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,6 +52,14 @@ public class BoothServiceImpl implements BoothService {
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
     private final EventRoleService eventRoleService;
+    private final BoardService boardService;
+    private final EvaluationRepository evaluationRepository;
+    private final EvaluationAssignmentRepository evaluationAssignmentRepository;
+    private final CommentRepository commentRepository;
+    private final BoothLikeRepository boothLikeRepository;
+    private final EventBoothSlotAssignmentRepository boothSlotAssignmentRepository;
+    private final MapLayoutRepository mapLayoutRepository;
+    private final ReactFlowMapLayoutPatcher mapLayoutPatcher;
     private final S3UploadUtil s3UploadUtil;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
@@ -51,7 +75,7 @@ public class BoothServiceImpl implements BoothService {
         CreateRequestDto requestDto = objectMapper.readValue(boothData, CreateRequestDto.class);
 
         // 누구나 부스 생성 가능 (이벤트 연결은 별도 API에서 처리)
-        String pathPrefix = "booth_images/" + requestDto.getTitle();
+        String pathPrefix = "booth_images/m-" + memberId;
         String defaultImageUrl = "";
         List<String> uploadedUrls = s3UploadUtil.uploadAsync(boothImages, pathPrefix, defaultImageUrl).join();
         Booth booth = BoothMapper.toEntity(member, requestDto, uploadedUrls.isEmpty() ? "" : uploadedUrls.get(0));
@@ -78,7 +102,7 @@ public class BoothServiceImpl implements BoothService {
         if (requestDto.getDescription() != null) booth.setDescription(requestDto.getDescription());
 
         if (boothImages != null && !boothImages.isEmpty()) {
-            String pathPrefix = "booth_images/" + (requestDto.getTitle() != null ? requestDto.getTitle() : booth.getTitle());
+            String pathPrefix = "booth_images/b-" + boothId;
             List<String> oldUrls = booth.getImageUrls();
 
             // 새 이미지들 업로드 (동기)
@@ -95,8 +119,7 @@ public class BoothServiceImpl implements BoothService {
             booth.setTitleImage(uploadedUrls.isEmpty() ? null : uploadedUrls.get(0));
             booth.setImageUrls(uploadedUrls);
 
-        } else {
-            // 사용자가 이미지 필드를 비워서 전달했을 경우 기존 이미지를 삭제
+        } else if (Boolean.TRUE.equals(requestDto.getClearGallery())) {
             List<String> oldUrls = booth.getImageUrls();
             if (oldUrls != null) {
                 for (String oldUrl : oldUrls) {
@@ -106,6 +129,7 @@ public class BoothServiceImpl implements BoothService {
             booth.setTitleImage(null);
             booth.setImageUrls(new java.util.ArrayList<>());
         }
+        // else: 새 파일 없음 + clearGallery 아님 → 기존 titleImage / imageUrls 유지
 
         Booth updated = boothRepository.save(booth);
         return CompletableFuture.completedFuture(BoothMapper.toResponseDto(updated));
@@ -125,16 +149,66 @@ public class BoothServiceImpl implements BoothService {
             throw new ApiException(ErrorCode.FORBIDDEN, "Not authorized to delete this booth");
         }
 
-        if (booth.getTitleImage() != null && !booth.getTitleImage().isEmpty()) {
-            s3AsyncService.deleteFile(booth.getTitleImage());
+        String boothIdStr = boothId.toString();
+
+        List<EventBoothSlotAssignment> linkedAssignments = boothSlotAssignmentRepository.findByLinkedBooth_Id(boothId);
+        for (EventBoothSlotAssignment assignment : linkedAssignments) {
+            Event ev = assignment.getEvent();
+            Long eid = ev != null ? ev.getId() : null;
+            String slotId = assignment.getSlotId() != null ? assignment.getSlotId().trim() : "";
+            assignment.setLinkedBooth(null);
+            boothSlotAssignmentRepository.save(assignment);
+            if (eid != null) {
+                patchEventOrMapLayoutJson(
+                        eid,
+                        json -> mapLayoutPatcher.clearBoothSlotForAssignment(json, slotId, boothIdStr));
+            }
         }
 
-        // 연결된 모든 이벤트에서 제거
-        var connectedEvents = booth.getEvents();
-        for (Event e : connectedEvents.toArray(new Event[0])) {
+        /*
+         * event_booth 연결 해제 + S3용 URL 스냅샷은
+         * commentRepository / boothLikeRepository 등 @Modifying(clearAutomatically = true) 보다 먼저 수행한다.
+         * 그렇지 않으면 영속성 컨텍스트가 비워져 booth가 detached 되고,
+         * booth.getEvents()·getImageUrls() 등 lazy 초기화에서 LazyInitializationException이 난다.
+         */
+        List<Event> connectedEvents = new ArrayList<>(booth.getEvents());
+        for (Event e : connectedEvents) {
             e.removeBooth(booth);
             booth.removeEvent(e);
+            eventRepository.save(e);
         }
+
+        final String titleImageForS3 = booth.getTitleImage();
+        final List<String> galleryUrlsForS3 =
+                booth.getImageUrls() != null ? new ArrayList<>(booth.getImageUrls()) : new ArrayList<>();
+
+        List<Evaluation> evaluations =
+                evaluationRepository.findByTargetTypeAndTargetId(EvaluationTargetType.BOOTH, boothId);
+        if (!evaluations.isEmpty()) {
+            evaluationRepository.deleteAll(evaluations);
+        }
+
+        List<EvaluationAssignment> assignments =
+                evaluationAssignmentRepository.findByTargetTypeAndTargetId(EvaluationTargetType.BOOTH, boothId);
+        if (!assignments.isEmpty()) {
+            evaluationAssignmentRepository.deleteAll(assignments);
+        }
+
+        commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOOTH, boothId);
+
+        boothLikeRepository.deleteByBooth_Id(boothId);
+
+        boardService.deleteAllBoardsForBooth(boothId);
+
+        if (titleImageForS3 != null && !titleImageForS3.isEmpty()) {
+            s3AsyncService.deleteFile(titleImageForS3);
+        }
+        for (String url : galleryUrlsForS3) {
+            if (url != null && !url.isEmpty()) {
+                s3AsyncService.deleteFile(url);
+            }
+        }
+
         boothRepository.delete(booth);
     }
 
@@ -237,9 +311,63 @@ public class BoothServiceImpl implements BoothService {
             throw new ApiException(ErrorCode.FORBIDDEN, "Not authorized to unlink this booth from the event");
         }
 
+        boothSlotAssignmentRepository
+                .findByEvent_IdAndLinkedBooth_Id(eventId, boothId)
+                .ifPresent(
+                        assignment -> {
+                            String slotId =
+                                    assignment.getSlotId() != null
+                                            ? assignment.getSlotId().trim()
+                                            : "";
+                            assignment.setLinkedBooth(null);
+                            boothSlotAssignmentRepository.save(assignment);
+                            String boothIdStr = boothId.toString();
+                            patchEventOrMapLayoutJson(
+                                    eventId,
+                                    json ->
+                                            mapLayoutPatcher.clearBoothSlotForAssignment(
+                                                    json, slotId, boothIdStr));
+                        });
+
         // 다대다: 해당 이벤트에서만 제거
         event.removeBooth(booth);
         booth.removeEvent(event);
         boothRepository.save(booth);
+    }
+
+    @Override
+    public boolean isBoothOwner(Long memberId, Long boothId) {
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
+
+        return booth.getOwner() != null && booth.getOwner().getId().equals(memberId);
+    }
+
+    /** MapLayout 행 또는 Event.mapLayout 중 존재하는 쪽에 JSON 패치를 반영합니다. */
+    private void patchEventOrMapLayoutJson(Long eventId, UnaryOperator<String> patch) {
+        Optional<MapLayout> mapOpt = mapLayoutRepository.findByEventId(eventId);
+        if (mapOpt.isPresent()) {
+            MapLayout layout = mapOpt.get();
+            String cur = layout.getMapJson();
+            String next = patch.apply(cur);
+            if (next != null && !next.equals(cur)) {
+                layout.setMapJson(next);
+                mapLayoutRepository.save(layout);
+            }
+            return;
+        }
+        Event ev = eventRepository.findById(eventId).orElse(null);
+        if (ev == null) {
+            return;
+        }
+        String cur = ev.getMapLayout();
+        if (cur == null || cur.isBlank()) {
+            return;
+        }
+        String next = patch.apply(cur);
+        if (next != null && !next.equals(cur)) {
+            ev.setMapLayout(next);
+            eventRepository.save(ev);
+        }
     }
 }

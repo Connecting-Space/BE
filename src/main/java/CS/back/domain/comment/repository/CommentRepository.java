@@ -60,4 +60,10 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Comment c where c.member.id = :memberId")
     int deleteByMemberId(@Param("memberId") Long memberId);
+
+    /** 부스·게시글 삭제 시 해당 대상에 달린 댓글 전부 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from Comment c where c.targetType = :targetType and c.targetId = :targetId")
+    int deleteByTargetTypeAndTargetId(
+            @Param("targetType") TargetType targetType, @Param("targetId") Long targetId);
 }

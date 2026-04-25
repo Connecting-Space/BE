@@ -340,6 +340,7 @@ public class CommentServiceImpl implements CommentService {
             map.put(mid, switch (er.getRole()) {
                 case ORGANIZER -> AuthorType.ORGANIZER;
                 case STAFF -> AuthorType.STAFF;
+                case JUDGE -> AuthorType.JUDGE;
                 case BOOTH_OWNER -> AuthorType.BOOTH_OWNER;
             });
         }

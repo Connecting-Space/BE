@@ -1,0 +1,10 @@
+package CS.back.domain.event.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import lombok.Data;
+
+@Data
+public class BoothSlotInviteMintRequestDto {
+    @NotBlank
+    private String slotId;
+}

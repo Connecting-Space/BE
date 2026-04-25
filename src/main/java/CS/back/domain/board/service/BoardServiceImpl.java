@@ -1,10 +1,11 @@
 package CS.back.domain.board.service;
 
 import CS.back.domain.board.dto.BoardResponseDto;
-import CS.back.domain.board.dto.CreateRequestDto;
-import CS.back.domain.board.dto.UpdateRequestDto;
+import CS.back.domain.board.dto.BoardCreateRequestDto;
+import CS.back.domain.board.dto.BoardUpdateRequestDto;
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.board.entity.BoardDocument;
+import CS.back.domain.board.entity.BoardScope;
 import CS.back.domain.board.mapper.BoardMapper;
 import CS.back.domain.board.repository.BoardMongoRepository;
 import CS.back.domain.board.repository.BoardRepository;
@@ -12,17 +13,22 @@ import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.event.service.EventRoleService;
+import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
+import CS.back.global.entity.TargetType;
+import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.persistence.EntityNotFoundException;
 import java.io.IOException;
+import org.bson.types.ObjectId;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -33,35 +39,38 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+@Slf4j
 public class BoardServiceImpl implements BoardService {
 
     private final MemberRepository memberRepository;
     private final BoardRepository boardRepository;
     private final EventRepository eventRepository;
+    private final EventRoleService eventRoleService;
     private final BoothRepository boothRepository;
+    private final CommentRepository commentRepository;
     private final BoardMongoRepository boardMongoRepository;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
 
     /**
-     * 게시물 생성
+     * 부스 운영자가 게시물 생성
      */
     @Override
     @Transactional
-    public CompletableFuture<BoardResponseDto> createBoard(
+    public CompletableFuture<BoardResponseDto> createBoardForBooth(
             String boardJson, MultipartFile titleImageFile,
-            List<MultipartFile> mediaFiles, Long memberId) {
+            List<MultipartFile> mediaFiles, Long memberId, Long boothId) {
 
         try {
-            CreateRequestDto requestDto = objectMapper.readValue(boardJson, CreateRequestDto.class);
+            BoardCreateRequestDto requestDto = objectMapper.readValue(boardJson, BoardCreateRequestDto.class);
             Member member = memberRepository.findById(memberId)
                     .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
-            // 1. MongoDB에 임시 생성
-            BoardDocument boardDocument = createTempDocument(requestDto);
+            // 1. Mongo _id만 메모리에서 부여 (DB insert는 업로드 완료 후 1회 — 중복 mysqlId 방지)
+            BoardDocument boardDocument = buildBoardDocumentForCreate(requestDto);
 
             // 2. MySQL Board 생성 및 부모와 연관 설정
-            Board board = createAndAssociateBoard(boardDocument, member, requestDto);
+            Board board = createAndAssociateForBooth(boardDocument, member, requestDto, boothId);
 
             // 3. S3 업로드 (비동기)
             CompletableFuture<List<String>> uploadFuture =
@@ -72,7 +81,7 @@ public class BoardServiceImpl implements BoardService {
             CompletableFuture<String> titleImageFuture =
                     (titleImageFile != null && !titleImageFile.isEmpty())
                             ? s3AsyncService.uploadFile(
-                            "board_images/" + board.getId() + "/" + UUID.randomUUID() + "_" + titleImageFile.getOriginalFilename(),
+                            S3UploadUtil.buildObjectKey("board_images/" + board.getId(), titleImageFile),
                             titleImageFile.getBytes(),
                             titleImageFile.getContentType())
                             : CompletableFuture.completedFuture(null);
@@ -102,12 +111,92 @@ public class BoardServiceImpl implements BoardService {
                             }
                         }
 
-                        // 최종 MongoDB 문서 업데이트 (업로드 완료 후 1회만 저장)
+                        // MongoDB 최초·유일 저장 (mysqlId + titleImage 반영)
                         boardDocument.setMysqlId(board.getId());
                         boardDocument.setTitleImage(titleImageUrl);
                         boardMongoRepository.save(boardDocument);
 
-                        return BoardMapper.toResponseDto(board, boardDocument);
+                        return BoardMapper.toResponseDto(board, boardDocument, member);
+                    });
+
+        } catch (IOException e) {
+            throw new RuntimeException("게시물 생성 중 오류 발생: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 이벤트에서 게시물 생성 (이벤트 공지사항, 이벤트 자유게시판)
+     */
+    @Override
+    @Transactional
+    public CompletableFuture<BoardResponseDto> createBoardForEvent(
+            String boardJson, MultipartFile titleImageFile,
+            List<MultipartFile> mediaFiles, Long memberId, Long eventId, BoardScope scope) {
+
+        if(scope == null) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+
+        if((scope != BoardScope.EVENT_NOTICE && scope != BoardScope.EVENT_FREE)) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+
+        try {
+            BoardCreateRequestDto requestDto = objectMapper.readValue(boardJson, BoardCreateRequestDto.class);
+            Member member = memberRepository.findById(memberId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+            // 1. Mongo _id만 메모리에서 부여 (DB insert는 업로드 완료 후 1회)
+            BoardDocument boardDocument = buildBoardDocumentForCreate(requestDto);
+
+            // 2. MySQL Board 생성 및 부모와 연관 설정
+            Board board = createAndAssociateForEvent(boardDocument, member, requestDto, eventId, scope);
+
+            // 3. S3 업로드 (비동기)
+            CompletableFuture<List<String>> uploadFuture =
+                    (mediaFiles != null && !mediaFiles.isEmpty())
+                            ? uploadMediaFilesToS3(mediaFiles, board.getId())
+                            : CompletableFuture.completedFuture(Collections.emptyList());
+
+            CompletableFuture<String> titleImageFuture =
+                    (titleImageFile != null && !titleImageFile.isEmpty())
+                            ? s3AsyncService.uploadFile(
+                            S3UploadUtil.buildObjectKey("board_images/" + board.getId(), titleImageFile),
+                            titleImageFile.getBytes(),
+                            titleImageFile.getContentType())
+                            : CompletableFuture.completedFuture(null);
+
+            // 4. 모든 업로드 완료 후 MongoDB 최종 업데이트 (Race Condition 방지)
+            return CompletableFuture.allOf(uploadFuture, titleImageFuture)
+                    .handle((v, ex) -> {
+                        if (ex != null) {
+                            throw new RuntimeException("파일 업로드 중 오류 발생", ex);
+                        }
+                        return null;
+                    })
+                    .thenApply(v -> {
+                        List<String> uploadedUrls = uploadFuture.join();
+                        String titleImageUrl = titleImageFuture.join();
+
+                        // 업로드된 파일명과 MongoDB contents 매핑
+                        if (mediaFiles != null && !mediaFiles.isEmpty()) {
+                            for (int i = 0; i < mediaFiles.size(); i++) {
+                                String originalName = mediaFiles.get(i).getOriginalFilename();
+                                String s3Url = uploadedUrls.get(i);
+                                boardDocument.getContents().forEach(content -> {
+                                    if ("File".equals(content.getType()) && content.getValue().equals(originalName)) {
+                                        content.setValue(s3Url);
+                                    }
+                                });
+                            }
+                        }
+
+                        // MongoDB 최초·유일 저장
+                        boardDocument.setMysqlId(board.getId());
+                        boardDocument.setTitleImage(titleImageUrl);
+                        boardMongoRepository.save(boardDocument);
+
+                        return BoardMapper.toResponseDto(board, boardDocument, member);
                     });
 
         } catch (IOException e) {
@@ -125,11 +214,16 @@ public class BoardServiceImpl implements BoardService {
             MultipartFile newTitleImage,
             List<MultipartFile> newMediaFiles, Long memberId) {
 
-        try {
-            UpdateRequestDto requestDto = objectMapper.readValue(boardJson, UpdateRequestDto.class);
+        Board board = boardRepository.findById(boardId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
 
-            Board board = boardRepository.findById(boardId)
-                    .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
+        validateAuthScope(memberId, board);
+
+        final Member boardAuthor = board.getAuthor();
+
+        try {
+            BoardUpdateRequestDto requestDto = objectMapper.readValue(boardJson, BoardUpdateRequestDto.class);
+
             BoardDocument boardDocument = boardMongoRepository.findByMysqlId(boardId)
                     .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
 
@@ -150,7 +244,7 @@ public class BoardServiceImpl implements BoardService {
             CompletableFuture<String> titleImageFuture =
                     (newTitleImage != null && !newTitleImage.isEmpty())
                             ? s3AsyncService.uploadFile(
-                            "board_images/" + boardId + "/" + UUID.randomUUID() + "_" + newTitleImage.getOriginalFilename(),
+                            S3UploadUtil.buildObjectKey("board_images/" + boardId, newTitleImage),
                             newTitleImage.getBytes(),
                             newTitleImage.getContentType())
                             : CompletableFuture.completedFuture(boardDocument.getTitleImage());
@@ -182,7 +276,7 @@ public class BoardServiceImpl implements BoardService {
                         boardDocument.setTitleImage(titleImageUrl);
                         boardMongoRepository.save(boardDocument);
 
-                        return BoardMapper.toResponseDto(board, boardDocument);
+                        return BoardMapper.toResponseDto(board, boardDocument, boardAuthor);
                     });
 
         } catch (IOException e) {
@@ -190,33 +284,47 @@ public class BoardServiceImpl implements BoardService {
         }
     }
 
-    private BoardDocument createTempDocument(CreateRequestDto dto) {
+    /**
+     * Mongo에 아직 insert 하지 않고 ObjectId만 부여. MySQL board.mongoId와 맞춘 뒤, 업로드 완료 시 1회 save.
+     */
+    private BoardDocument buildBoardDocumentForCreate(BoardCreateRequestDto dto) {
         BoardDocument doc = new BoardDocument();
+        doc.setId(new ObjectId().toString());
         doc.setTitle(dto.getTitle());
         doc.setDescription(dto.getDescription());
         doc.setContents(dto.getContents());
-        boardMongoRepository.save(doc);
         return doc;
     }
 
-    private Board createAndAssociateBoard(BoardDocument doc, Member member, CreateRequestDto dto) {
+    private Board createAndAssociateForBooth(BoardDocument doc, Member member, BoardCreateRequestDto dto, Long boothId) {
         Board board = new Board();
         board.setMongoId(doc.getId());
         board.setAuthor(member);
         board.setTag(dto.getTag());
+        board.setScope(BoardScope.BOOTH);
+
         boardRepository.save(board); // 먼저 저장해서 ID 확보
 
-        // 부모와 연관: booth 우선, 없으면 event 사용
-        if (dto.getBoothId() != null) {
-            Booth booth = boothRepository.findById(dto.getBoothId())
-                    .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
-            booth.addBoard(board); // 양방향 동기화 (booth.set 및 board.setBooth 내부 처리)
-            // 필요한 경우 boothRepository.save(booth) — 영속성 컨텍스트에 있으면 불필요
-        } else if (dto.getEventId() != null) {
-            Event event = eventRepository.findById(dto.getEventId())
-                    .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
-            event.addBoard(board); // 양방향 동기화
-        }
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
+        booth.addBoard(board);
+
+        return boardRepository.save(board);
+    }
+
+    private Board createAndAssociateForEvent(BoardDocument doc, Member member, BoardCreateRequestDto dto, Long eventId, BoardScope scope) {
+        Board board = new Board();
+        board.setMongoId(doc.getId());
+        board.setAuthor(member);
+        board.setTag(dto.getTag());
+        board.setScope(scope);
+
+        boardRepository.save(board);
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
+        event.addBoard(board);
+
         return boardRepository.save(board);
     }
 
@@ -246,7 +354,7 @@ public class BoardServiceImpl implements BoardService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
-        // TODO: 권한 체크
+        validateAuthScope(memberId, board);
 
         // S3 키를 안전하게 조회해서 final로 할당
         final List<String> fileKeys = safeListFilesInFolder(boardId);
@@ -297,6 +405,192 @@ public class BoardServiceImpl implements BoardService {
         return CompletableFuture.completedFuture(null);
     }
 
+    @Override
+    @Transactional
+    public void deleteAllBoardsForEvent(Long eventId) {
+        List<Board> boards = boardRepository.findByEvent_Id(eventId);
+        if (boards.isEmpty()) {
+            return;
+        }
+
+        List<Long> boardIds = boards.stream().map(Board::getId).toList();
+        for (Long bid : boardIds) {
+            commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, bid);
+        }
+        Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
+        for (Long id : boardIds) {
+            s3KeysByBoardId.put(id, safeListFilesInFolder(id));
+        }
+
+        Event event =
+                eventRepository.findById(eventId).orElse(null);
+        if (event != null) {
+            List<Board> snapshot = new ArrayList<>(boards);
+            for (Board board : snapshot) {
+                event.removeBoard(board);
+            }
+            eventRepository.save(event);
+        } else {
+            boardRepository.deleteAll(boards);
+        }
+
+        Runnable cleanupBoardExternals =
+                () -> {
+                    for (Long boardId : boardIds) {
+                        try {
+                            boardMongoRepository.deleteByMysqlId(boardId);
+                        } catch (Exception e) {
+                            log.warn("Mongo BoardDocument 삭제 실패 boardId={}: {}", boardId, e.getMessage());
+                        }
+                        List<String> fileKeys = s3KeysByBoardId.getOrDefault(boardId, List.of());
+                        if (!fileKeys.isEmpty()) {
+                            s3AsyncService
+                                    .deleteFiles(fileKeys)
+                                    .exceptionally(
+                                            ex -> {
+                                                log.warn(
+                                                        "S3 게시글 폴더 삭제 실패 boardId={}: {}",
+                                                        boardId,
+                                                        ex.getMessage());
+                                                return null;
+                                            });
+                        }
+                        try {
+                            if (boardRepository.existsById(boardId)) {
+                                boardRepository.deleteById(boardId);
+                            }
+                        } catch (Exception e) {
+                            log.warn("MySQL Board 폴백 삭제 실패 boardId={}: {}", boardId, e.getMessage());
+                        }
+                    }
+                };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            cleanupBoardExternals.run();
+                        }
+                    });
+        } else {
+            log.warn(
+                    "deleteAllBoardsForEvent: 트랜잭션 동기화 없음 — Mongo/S3 정리를 커밋 없이 즉시 실행합니다 eventId={}",
+                    eventId);
+            cleanupBoardExternals.run();
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteAllBoardsForBooth(Long boothId) {
+        List<Board> boards = boardRepository.findByBoothId(boothId);
+        if (boards.isEmpty()) {
+            return;
+        }
+
+        List<Long> boardIds = boards.stream().map(Board::getId).toList();
+        for (Long bid : boardIds) {
+            commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, bid);
+        }
+        Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
+        for (Long id : boardIds) {
+            s3KeysByBoardId.put(id, safeListFilesInFolder(id));
+        }
+
+        Booth booth = boothRepository.findById(boothId).orElse(null);
+        if (booth != null) {
+            List<Board> snapshot = new ArrayList<>(boards);
+            for (Board board : snapshot) {
+                booth.removeBoard(board);
+            }
+            boothRepository.save(booth);
+        } else {
+            boardRepository.deleteAll(boards);
+        }
+
+        Runnable cleanupBoardExternals =
+                () -> {
+                    for (Long boardId : boardIds) {
+                        try {
+                            boardMongoRepository.deleteByMysqlId(boardId);
+                        } catch (Exception e) {
+                            log.warn("Mongo BoardDocument 삭제 실패 boardId={}: {}", boardId, e.getMessage());
+                        }
+                        List<String> fileKeys = s3KeysByBoardId.getOrDefault(boardId, List.of());
+                        if (!fileKeys.isEmpty()) {
+                            s3AsyncService
+                                    .deleteFiles(fileKeys)
+                                    .exceptionally(
+                                            ex -> {
+                                                log.warn(
+                                                        "S3 게시글 폴더 삭제 실패 boardId={}: {}",
+                                                        boardId,
+                                                        ex.getMessage());
+                                                return null;
+                                            });
+                        }
+                        try {
+                            if (boardRepository.existsById(boardId)) {
+                                boardRepository.deleteById(boardId);
+                            }
+                        } catch (Exception e) {
+                            log.warn("MySQL Board 폴백 삭제 실패 boardId={}: {}", boardId, e.getMessage());
+                        }
+                    }
+                };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            cleanupBoardExternals.run();
+                        }
+                    });
+        } else {
+            log.warn(
+                    "deleteAllBoardsForBooth: 트랜잭션 동기화 없음 — Mongo/S3 정리를 커밋 없이 즉시 실행합니다 boothId={}",
+                    boothId);
+            cleanupBoardExternals.run();
+        }
+    }
+
+    private void validateAuthScope(Long memberId, Board board) {
+        BoardScope scope = board.getScope();
+
+        if(scope == null) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+
+        if(scope != BoardScope.EVENT_NOTICE &&  scope != BoardScope.EVENT_FREE && scope != BoardScope.BOOTH) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+
+        if(scope == BoardScope.EVENT_NOTICE) {
+            Event event = board.getEvent();
+            if(event == null) {
+                throw new ApiException(ErrorCode.INVALID_REQUEST);
+            }
+            if(!eventRoleService.hasOrganizerRole(memberId, event.getId()) && !eventRoleService.hasStaffRole(memberId, event.getId())) {
+                throw new ApiException(ErrorCode.FORBIDDEN);
+            }
+        } else if(scope == BoardScope.EVENT_FREE) {
+            if (!board.getAuthor().getId().equals(memberId)) {
+                throw new ApiException(ErrorCode.FORBIDDEN);
+            }
+        } else {
+            // 부스 게시판은 부스 운영자만 수정 및 삭제 가능
+            Booth booth = board.getBooth();
+            if(booth == null) {
+                throw new ApiException(ErrorCode.INVALID_REQUEST);
+            }
+            if (!board.getBooth().getOwner().getId().equals(memberId)) {
+                throw new ApiException(ErrorCode.FORBIDDEN);
+            }
+        }
+    }
+
     private List<String> safeListFilesInFolder(Long boardId) {
         try {
             String folderPath = "board_images/" + boardId + "/";
@@ -314,7 +608,7 @@ public class BoardServiceImpl implements BoardService {
     private CompletableFuture<List<String>> uploadMediaFilesToS3(List<MultipartFile> files, Long boardId) {
         List<CompletableFuture<String>> uploadTasks = files.stream()
                 .map(file -> {
-                    String fileName = "board_contents/" + boardId + "/" + UUID.randomUUID() + "_" + file.getOriginalFilename();
+                    String fileName = S3UploadUtil.buildObjectKey("board_contents/" + boardId, file);
                     try {
                         return s3AsyncService.uploadFile(fileName, file.getBytes(), file.getContentType());
                     } catch (IOException e) {
@@ -347,8 +641,8 @@ public class BoardServiceImpl implements BoardService {
     }
 
     @Override
-    public Optional<List<BoardResponseDto>> getBoardsByEventId(Long eventId) {
-        List<Board> boards = boardRepository.findByEventId(eventId);
+    public Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope) {
+        List<Board> boards = boardRepository.findByEventIdAndScope(eventId, scope);
         List<BoardResponseDto> boardDtos = boards.stream()
                 .map(board -> {
                     BoardDocument document = boardMongoRepository.findByMysqlId(board.getId())

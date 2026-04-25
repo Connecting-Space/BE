@@ -1,5 +1,6 @@
 package CS.back.domain.event.service;
 
+import CS.back.domain.event.dto.EventMemberLookupDto;
 import CS.back.domain.event.dto.EventRoleDto;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventRole;
@@ -13,7 +14,7 @@ import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,16 +22,27 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class EventRoleServiceImpl implements EventRoleService {
 
     private final EventRoleRepository eventRoleRepository;
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
+    private final EventParticipationService eventParticipationService;
 
     @PersistenceContext
     private EntityManager em;
+
+    public EventRoleServiceImpl(
+            EventRoleRepository eventRoleRepository,
+            EventRepository eventRepository,
+            MemberRepository memberRepository,
+            @Lazy EventParticipationService eventParticipationService) {
+        this.eventRoleRepository = eventRoleRepository;
+        this.eventRepository = eventRepository;
+        this.memberRepository = memberRepository;
+        this.eventParticipationService = eventParticipationService;
+    }
 
     @Override
     @Transactional
@@ -70,6 +82,8 @@ public class EventRoleServiceImpl implements EventRoleService {
         EventRole er = eventRoleRepository.findById(id)
                 .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Role not found"));
 
+        EventRoleType previousRole = er.getRole();
+
         EventRoleType type;
         try {
             type = EventRoleType.valueOf(role);
@@ -78,7 +92,11 @@ public class EventRoleServiceImpl implements EventRoleService {
         }
 
         er.setRole(type);
-        return eventRoleRepository.save(er);
+        EventRole saved = eventRoleRepository.save(er);
+        if (previousRole == EventRoleType.BOOTH_OWNER && type != EventRoleType.BOOTH_OWNER) {
+            eventParticipationService.afterBoothOwnerRoleRemoved(eventId, targetMemberId);
+        }
+        return saved;
     }
 
     @Override
@@ -92,20 +110,31 @@ public class EventRoleServiceImpl implements EventRoleService {
         EventRole er = eventRoleRepository.findById(id)
                 .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Role not found"));
 
+        EventRoleType previousRole = er.getRole();
+
         // 양방향 해제
         if (er.getEvent() != null) er.getEvent().removeEventRole(er);
         if (er.getMember() != null) er.getMember().removeEventRole(er);
 
         eventRoleRepository.delete(er);
+        if (previousRole == EventRoleType.BOOTH_OWNER) {
+            eventParticipationService.afterBoothOwnerRoleRemoved(eventId, targetMemberId);
+        }
     }
 
     @Override
     public List<EventRoleDto> getRolesByEvent(Long eventId) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
-
-        return event.getEventRoles().stream()
-                .map(r -> new EventRoleDto(r.getMember().getId(), eventId, r.getRole()))
+        if (!eventRepository.existsById(eventId)) {
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
+        }
+        return eventRoleRepository.findByEventIdWithMember(eventId).stream()
+                .map(
+                        r ->
+                                new EventRoleDto(
+                                        r.getMember().getId(),
+                                        eventId,
+                                        r.getRole(),
+                                        r.getMember().getName()))
                 .collect(Collectors.toList());
     }
 
@@ -115,8 +144,21 @@ public class EventRoleServiceImpl implements EventRoleService {
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
         return member.getEventRoles().stream()
-                .map(r -> new EventRoleDto(memberId, r.getEvent().getId(), r.getRole()))
+                .map(
+                        r ->
+                                new EventRoleDto(
+                                        memberId, r.getEvent().getId(), r.getRole(), member.getName()))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public EventMemberLookupDto lookupMemberForRoleManagement(Long eventId, Long targetMemberId) {
+        if (!eventRepository.existsById(eventId)) {
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
+        }
+        Member target = memberRepository.findById(targetMemberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+        return new EventMemberLookupDto(target.getId(), target.getName());
     }
 
     @Override
@@ -140,6 +182,14 @@ public class EventRoleServiceImpl implements EventRoleService {
         EventRoleId id = new EventRoleId(memberId, eventId);
         return eventRoleRepository.findById(id)
                 .map(er -> er.getRole() == EventRoleType.BOOTH_OWNER)
+                .orElse(false);
+    }
+
+    @Override
+    public boolean hasJudgeRole(Long memberId, Long eventId) {
+        EventRoleId id = new EventRoleId(memberId, eventId);
+        return eventRoleRepository.findById(id)
+                .map(er -> er.getRole() == EventRoleType.JUDGE)
                 .orElse(false);
     }
 

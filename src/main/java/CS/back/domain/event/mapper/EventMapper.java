@@ -1,12 +1,57 @@
 package CS.back.domain.event.mapper;
 
+import CS.back.domain.event.dto.EventCategoryDto;
 import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
+import CS.back.domain.event.entity.BoothCategoryDefinition;
 import CS.back.domain.event.entity.Event;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
 public class EventMapper {
+
+    public static String normalizeColorHex(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String t = raw.trim();
+        if (t.isEmpty() || !t.startsWith("#")) {
+            return null;
+        }
+        if (!t.matches("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")) {
+            return null;
+        }
+        return t.toLowerCase();
+    }
+
+    public static List<BoothCategoryDefinition> normalizeCategoryDefinitions(List<EventCategoryDto> raw) {
+        if (raw == null) {
+            return new ArrayList<>();
+        }
+        Map<String, BoothCategoryDefinition> byLabel = new LinkedHashMap<>();
+        for (EventCategoryDto dto : raw) {
+            if (dto == null || dto.getLabel() == null) {
+                continue;
+            }
+            String t = dto.getLabel().trim();
+            if (t.isEmpty() || t.length() > 120) {
+                continue;
+            }
+            if (byLabel.containsKey(t)) {
+                continue;
+            }
+            String color = normalizeColorHex(dto.getColor());
+            byLabel.put(t, new BoothCategoryDefinition(t, color));
+            if (byLabel.size() >= 100) {
+                break;
+            }
+        }
+        return new ArrayList<>(byLabel.values());
+    }
 
     public static Event toEntity(EventCreateRequestDto requestDto, String eventImageUrl) {
         Event event = new Event();
@@ -17,6 +62,8 @@ public class EventMapper {
         event.setLocation(requestDto.getLocation());
         event.setStatus(requestDto.getStatus());
         event.setTitleImage(eventImageUrl);
+        event.setBoothCategories(normalizeCategoryDefinitions(requestDto.getCategories()));
+        event.setInviteOnly(Boolean.TRUE.equals(requestDto.getInviteOnly()));
         return event;
     }
 
@@ -37,6 +84,17 @@ public class EventMapper {
         dto.setCommentsCount(event.getCommentsCount());
         dto.setTitleImage(event.getTitleImage());
         dto.setImageUrls(event.getImageUrls());
+        List<EventCategoryDto> categoryDtos = new ArrayList<>();
+        if (event.getBoothCategories() != null) {
+            for (BoothCategoryDefinition d : event.getBoothCategories()) {
+                if (d.getLabel() == null || d.getLabel().isBlank()) {
+                    continue;
+                }
+                categoryDtos.add(new EventCategoryDto(d.getLabel(), d.getColorHex()));
+            }
+        }
+        dto.setCategories(categoryDtos);
+        dto.setInviteOnly(Boolean.TRUE.equals(event.getInviteOnly()));
 
         if (event.getEventRoles() != null) {
             for (CS.back.domain.event.entity.EventRole role : event.getEventRoles()) {

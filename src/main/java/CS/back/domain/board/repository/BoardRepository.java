@@ -2,6 +2,7 @@ package CS.back.domain.board.repository;
 
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.board.entity.BoardDocument;
+import CS.back.domain.board.entity.BoardScope;
 import CS.back.domain.booth.entity.Booth;
 import java.util.List;
 import java.util.Optional;
@@ -16,7 +17,9 @@ public interface BoardRepository extends JpaRepository<Board,Long> {
 
     List<Board> findByBoothId(Long boothId);
 
-    List<Board> findByEventId(Long eventId);
+    List<Board> findByEvent_Id(Long eventId);
+
+    List<Board> findByEventIdAndScope(Long eventId, BoardScope scope);
 
     List<Board> findByAuthor_Id(Long authorId);
 

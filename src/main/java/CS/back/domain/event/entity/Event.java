@@ -18,6 +18,7 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.CollectionTable;
+import jakarta.persistence.OrderColumn;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -73,6 +74,15 @@ public class Event extends BaseEntity {
     @Column(name = "image_url")
     private List<String> imageUrls = new ArrayList<>();
 
+    /**
+     * 주최자가 정의한 부스 카테고리(라벨·표시 색). 승인·초대·배치도 빈 칸 분류에 사용.
+     */
+    @Builder.Default
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "event_booth_categories", joinColumns = @JoinColumn(name = "event_id"))
+    @OrderColumn(name = "sort_order")
+    private List<BoothCategoryDefinition> boothCategories = new ArrayList<>();
+
     @Column(name = "startDate", nullable = false)
     private LocalDateTime startDate;
 
@@ -108,6 +118,13 @@ public class Event extends BaseEntity {
     @Builder.Default
     @Column(name = "commentsCount")
     private Integer commentsCount = 0;
+
+    /**
+     * true면 공개 「승인 요청」 참가 경로를 막고, 빈 칸 초대 링크 등으로만 부스 운영자를 받습니다.
+     */
+    @Builder.Default
+    @Column(name = "invite_only", nullable = false)
+    private Boolean inviteOnly = false;
 
     public void increaseVisitorsCount() {
         if (this.visitorsCount == null) {

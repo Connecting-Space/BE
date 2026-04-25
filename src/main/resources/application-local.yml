@@ -20,6 +20,7 @@ spring:
     mongodb:
       uri: ${CS_MONGO_URI}
       database: cs
+      auto-index-creation: true
 
   mail:
     host: smtp.naver.com          # 네이버 SMTP 서버 주소

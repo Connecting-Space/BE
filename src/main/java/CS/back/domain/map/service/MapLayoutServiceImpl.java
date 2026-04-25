@@ -66,8 +66,18 @@ public class MapLayoutServiceImpl implements MapLayoutService {
 
     @Override
     public Optional<MapLayoutDto> getByEventId(Long eventId) {
-        return mapLayoutRepository.findByEventId(eventId)
-                .map(l -> new MapLayoutDto(l.getId(), l.getEvent().getId(), l.getMapJson()));
+        return mapLayoutRepository
+                .findByEventId(eventId)
+                .map(l -> new MapLayoutDto(l.getId(), l.getEvent().getId(), l.getMapJson()))
+                .or(
+                        () ->
+                                eventRepository
+                                        .findById(eventId)
+                                        .filter(
+                                                e ->
+                                                        e.getMapLayout() != null
+                                                                && !e.getMapLayout().isBlank())
+                                        .map(e -> new MapLayoutDto(null, eventId, e.getMapLayout())));
     }
 
     @Override

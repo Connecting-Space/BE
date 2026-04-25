@@ -17,6 +17,7 @@ public class EventScheduleMapper {
             requestDto.getStartTime(),
             requestDto.getEndTime(),
             requestDto.getLocation(),
+            requestDto.getCardBackgroundColor(),
             displayOrder,
             requestDto.getNotificationEnabled(),
             requestDto.getNotificationMinutesBefore()
@@ -32,6 +33,7 @@ public class EventScheduleMapper {
             eventSchedule.getStartTime(),
             eventSchedule.getEndTime(),
             eventSchedule.getLocation(),
+            eventSchedule.getCardBackgroundColor(),
             eventSchedule.getDisplayOrder(),
             eventSchedule.isNotificationEnabled(),
             eventSchedule.getNotificationMinutesBefore()

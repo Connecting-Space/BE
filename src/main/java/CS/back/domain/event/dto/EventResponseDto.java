@@ -44,4 +44,10 @@ public class EventResponseDto {
     private String hostName;
     /** 주최자(ORGANIZER) 프로필 이미지. 없으면 null */
     private String hostProfileImageUrl;
+
+    /** 주최자 정의 부스 카테고리(라벨·색) */
+    private List<EventCategoryDto> categories;
+
+    /** 초대 전용 이벤트 여부 */
+    private Boolean inviteOnly;
 }

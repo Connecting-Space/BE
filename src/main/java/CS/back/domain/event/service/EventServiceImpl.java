@@ -8,8 +8,13 @@ import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.dto.EventUpdateRequestDto;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventRole;
+import CS.back.domain.event.entity.EventRoleId;
+import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
@@ -35,6 +40,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class EventServiceImpl implements EventService {
 
     private final EventRepository eventRepository;
+    private final EventRoleRepository eventRoleRepository;
+    private final EventCascadeDeleteService eventCascadeDeleteService;
     private final MemberRepository memberRepository;
     private final BoothRepository boothRepository;
     private final BoothLinkRepository boothLinkRepository;
@@ -46,20 +53,24 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public CompletableFuture<EventResponseDto> createEvent(Long memberId, String eventData, List<MultipartFile> eventImages)
             throws JsonProcessingException {
-        if (!memberRepository.existsById(memberId)) {
-            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
-        }
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
         EventCreateRequestDto requestDto = objectMapper.readValue(eventData, EventCreateRequestDto.class);
 
-        // 이미지 업로드
-        String pathPrefix = "event_images/" + requestDto.getTitle();
+        // 이미지 업로드 — 키에 제목(한글 등) 미포함, S3 PutObject 400 방지
+        String pathPrefix = "event_images/m-" + memberId;
         String defaultImageUrl = "";
         List<String> uploadedUrls = s3UploadUtil.uploadAsync(eventImages, pathPrefix, defaultImageUrl).join();
 
         Event event = EventMapper.toEntity(requestDto, uploadedUrls.isEmpty() ? "" : uploadedUrls.get(0));
         event.setImageUrls(uploadedUrls);
+
+        EventRole er = EventRole.of(member, event, EventRoleType.ORGANIZER);
+
+        event.addEventRole(er);
         eventRepository.save(event);
+
         return CompletableFuture.completedFuture(EventMapper.toResponseDto(event));
     }
 
@@ -87,9 +98,15 @@ public class EventServiceImpl implements EventService {
             event.setEndDate(requestDto.getEndDate());
         if (requestDto.getLocation() != null)
             event.setLocation(requestDto.getLocation());
+        if (requestDto.getCategories() != null) {
+            event.setBoothCategories(EventMapper.normalizeCategoryDefinitions(requestDto.getCategories()));
+        }
+        if (requestDto.getInviteOnly() != null) {
+            event.setInviteOnly(requestDto.getInviteOnly());
+        }
 
         if (eventImages != null && !eventImages.isEmpty()) {
-            String pathPrefix = "event_images/" + (requestDto.getTitle() != null ? requestDto.getTitle() : event.getTitle());
+            String pathPrefix = "event_images/e-" + eventId;
             List<String> oldUrls = event.getImageUrls();
 
             List<String> uploadedUrls = s3UploadUtil.uploadSync(eventImages, pathPrefix, "");
@@ -125,9 +142,13 @@ public class EventServiceImpl implements EventService {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
         }
 
-        Event event = eventRepository.findById(eventId)
+        eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
 
+        eventCascadeDeleteService.deleteAllDependentRows(eventId);
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
         eventRepository.delete(event);
     }
 

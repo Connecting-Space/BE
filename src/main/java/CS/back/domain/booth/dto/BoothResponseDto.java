@@ -16,6 +16,8 @@ import lombok.Setter;
 public class BoothResponseDto {
 
     private Long id;
+    /** 부스 소유자(Member) ID — 클라이언트에서 수정 권한 판별에 사용 */
+    private Long ownerId;
     private String ownerName;
     /** 부스 소유자 프로필 이미지. 없으면 null */
     private String ownerProfileImageUrl;
@@ -37,6 +39,7 @@ public class BoothResponseDto {
 
     public BoothResponseDto(
             Long id,
+            Long ownerId,
             String ownerName,
             String ownerProfileImageUrl,
             String name,
@@ -52,6 +55,7 @@ public class BoothResponseDto {
             String category
     ) {
         this.id = id;
+        this.ownerId = ownerId;
         this.ownerName = ownerName;
         this.ownerProfileImageUrl = ownerProfileImageUrl;
         this.name = name;

@@ -3,17 +3,21 @@ package CS.back.global.S3.service;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.*;
 
+@Slf4j
 @Service
 public class S3AsyncService {
 
@@ -34,10 +38,16 @@ public class S3AsyncService {
      */
     @Async
     public CompletableFuture<String> uploadFile(String fileName, byte[] fileData, String contentType) {
+        if (!StringUtils.hasText(bucketName)) {
+            CompletableFuture<String> failed = new CompletableFuture<>();
+            failed.completeExceptionally(new IllegalStateException("aws.s3-bucket 설정이 비어 있습니다."));
+            return failed;
+        }
+        String ct = StringUtils.hasText(contentType) ? contentType.trim() : "application/octet-stream";
         PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(fileName)
-                .contentType(contentType)
+                .contentType(ct)
                 .contentDisposition("inline")
                 .build();
 
@@ -50,14 +60,37 @@ public class S3AsyncService {
                     }
                 })
                 .exceptionally(ex -> {
-                    throw new RuntimeException("S3 업로드 중 오류 발생", ex);
+                    Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+                    if (cause instanceof S3Exception s3e) {
+                        String code =
+                                s3e.awsErrorDetails() != null ? s3e.awsErrorDetails().errorCode() : "unknown";
+                        log.error(
+                                "S3 PutObject 실패: status={}, errorCode={}, requestId={}, key={}",
+                                s3e.statusCode(),
+                                code,
+                                s3e.requestId(),
+                                fileName,
+                                s3e);
+                    } else {
+                        log.error("S3 PutObject 실패: key={}", fileName, cause);
+                    }
+                    String msg = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
+                    throw new RuntimeException("S3 업로드 중 오류 발생: " + msg, cause);
                 });
     }
 
     /**
      * 단일 파일 삭제 (비동기)
      */
-    public CompletableFuture<Void> deleteFile(String key) {
+    public CompletableFuture<Void> deleteFile(String keyOrUrl) {
+        if (keyOrUrl == null || keyOrUrl.isBlank()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        String key =
+                keyOrUrl.contains(".amazonaws.com/") ? extractFileKey(keyOrUrl) : keyOrUrl.trim();
+        if (key == null || key.isBlank()) {
+            return CompletableFuture.completedFuture(null);
+        }
         DeleteObjectRequest request = DeleteObjectRequest.builder()
                 .bucket(bucketName)
                 .key(key)

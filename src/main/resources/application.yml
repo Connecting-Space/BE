@@ -71,6 +71,8 @@ spring:
     mongodb:
       uri: ${MONGO_ATLAS_URI}
       database: cs
+      # @Indexed 엔티티 메타데이터로 컬렉션 인덱스 생성 (mysqlId 유니크 등)
+      auto-index-creation: true
 
   mail:
     host: smtp.naver.com          # 네이버 SMTP 서버 주소

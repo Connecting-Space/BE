@@ -19,7 +19,8 @@ public class BoardDocument {
     @Id
     private String id;
 
-    @Indexed(unique = true)
+    /** sparse: mysqlId 없는(구버전 임시) 문서와 공존, 값이 있는 문서만 유니크 보장 */
+    @Indexed(unique = true, sparse = true)
     private Long mysqlId;
 
     private String title;

@@ -10,8 +10,10 @@ import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class EventScheduleRequestDto {
@@ -31,6 +33,9 @@ public class EventScheduleRequestDto {
 
     @Size(max = 255, message = "위치는 최대 255자까지 입력 가능합니다.")
     private String location;
+
+    @Size(max = 32, message = "카드 배경색은 최대 32자까지 입력 가능합니다.")
+    private String cardBackgroundColor;
 
     @NotNull
     private Boolean notificationEnabled;

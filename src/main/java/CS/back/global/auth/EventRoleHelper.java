@@ -15,6 +15,10 @@ public class EventRoleHelper {
         return eventRoleService.hasOrganizerRole(memberId, eventId);
     }
 
+    public boolean hasJudgeRole(Long memberId, Long eventId) {
+        return eventRoleService.hasJudgeRole(memberId, eventId);
+    }
+
     public boolean hasStaffRole(Long memberId, Long eventId) {
         return eventRoleService.hasStaffRole(memberId, eventId);
     }

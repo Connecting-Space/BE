@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,4 +25,8 @@ public interface EventScheduleRepository extends JpaRepository<EventSchedule, Lo
             @Param("eventId") Long eventId,
             @Param("startTime") LocalDateTime startTime
     );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from EventSchedule es where es.event.id = :eventId")
+    void deleteByEvent_Id(@Param("eventId") Long eventId);
 }

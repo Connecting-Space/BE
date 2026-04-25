@@ -12,6 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface EventRoleRepository extends JpaRepository<EventRole, EventRoleId> {
 
+    @Query(
+            """
+            select er from EventRole er
+            join fetch er.member
+            where er.event.id = :eventId
+            """)
+    List<EventRole> findByEventIdWithMember(@Param("eventId") Long eventId);
+
     @Modifying
     @Transactional
     @Query(value = "INSERT INTO event_role (member_id, event_id, role, created_at, updated_at) VALUES (:memberId, :eventId, :role, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", nativeQuery = true)
@@ -29,4 +37,8 @@ public interface EventRoleRepository extends JpaRepository<EventRole, EventRoleI
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from EventRole er where er.member.id = :memberId")
     void deleteByMemberId(@Param("memberId") Long memberId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from EventRole er where er.event.id = :eventId")
+    void deleteByEvent_Id(@Param("eventId") Long eventId);
 }

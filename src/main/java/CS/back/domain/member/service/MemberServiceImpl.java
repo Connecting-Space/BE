@@ -14,6 +14,8 @@ import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothService;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.boothLike.repository.BoothLikeRepository;
+import CS.back.domain.eventBookmark.repository.EventBookmarkRepository;
 import CS.back.domain.eventLike.repository.EventLikeRepository;
 import CS.back.domain.member.dto.MemberUpdateRequestDto;
 import CS.back.domain.member.dto.MemberWithdrawRequestDto;
@@ -54,6 +56,8 @@ public class MemberServiceImpl implements MemberService {
     private final EmailService emailService;
     private final S3UploadUtil s3UploadUtil;
     private final EventLikeRepository eventLikeRepository;
+    private final EventBookmarkRepository eventBookmarkRepository;
+    private final BoothLikeRepository boothLikeRepository;
     private final CommentRepository commentRepository;
     private final EventRoleRepository eventRoleRepository;
     private final BoardRepository boardRepository;
@@ -341,6 +345,8 @@ public class MemberServiceImpl implements MemberService {
             s3AsyncService.deleteFile(member.getProfileImageUrl());
         }
 
+        boothLikeRepository.deleteByMemberId(memberId);
+        eventBookmarkRepository.deleteByMemberId(memberId);
         eventLikeRepository.deleteByMemberId(memberId);
         commentRepository.deleteRepliesWhereParentAuthoredByMember(memberId);
         commentRepository.deleteByMemberId(memberId);
@@ -350,7 +356,7 @@ public class MemberServiceImpl implements MemberService {
                 .map(b -> b.getId())
                 .toList();
         for (Long boardId : boardIds) {
-            boardService.deleteBoard(boardId, memberId).join();
+            boardRepository.deleteById(boardId);
         }
 
         var boothIds = boothRepository.findAllByOwnerIdWithOwner(memberId).stream()

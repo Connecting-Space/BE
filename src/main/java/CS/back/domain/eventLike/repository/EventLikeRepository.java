@@ -17,7 +17,14 @@ public interface EventLikeRepository extends JpaRepository<EventLike,Long> {
 
     boolean existsByMemberIdAndEventId(Long memberId, Long eventId);
     int countByEventId(Long eventId);
-    void deleteByMemberIdAndEventId(Long memberId, Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from EventLike el where el.member.id = :memberId and el.event.id = :eventId")
+    int deleteByMemberIdAndEventId(@Param("memberId") Long memberId, @Param("eventId") Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from EventLike el where el.event.id = :eventId")
+    void deleteByEvent_Id(@Param("eventId") Long eventId);
     @EntityGraph(attributePaths = {
             "event",
             "event.eventRoles",

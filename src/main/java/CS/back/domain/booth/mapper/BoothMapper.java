@@ -54,6 +54,7 @@ public class BoothMapper {
         Member owner = booth.getOwner();
         return BoothResponseDto.builder()
                 .id(booth.getId())
+                .ownerId(owner != null ? owner.getId() : null)
                 .ownerName(owner != null ? owner.getName() : null)
                 .ownerProfileImageUrl(owner != null ? owner.getProfileImageUrl() : null)
                 .name(booth.getName())

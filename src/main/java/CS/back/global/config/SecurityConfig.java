@@ -62,6 +62,12 @@ public class SecurityConfig {
                         .requestMatchers("/api/members/email-verification/verify").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/events/*/roles/member-lookup").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/events/*/participation-requests/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/events/*/participation-requests").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/events/*/booth-slot-assignments/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/events/*/booth-slot-assignments").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/booth-slot-invites/preview").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/events/**").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/events/**").authenticated()
@@ -74,7 +80,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/booths/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/booths/**").authenticated()
                         // -- -- // -- //
-                        .requestMatchers(HttpMethod.GET, "/api/boards/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/boards/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/boards/**").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/boards/**").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/boards/**").authenticated()
@@ -90,7 +96,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/comments/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/comments/**").authenticated()
                         // -- -- // -- //
-
+                        .requestMatchers(HttpMethod.GET, "/api/booth-likes/*/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/booth-likes/*/like").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/booth-likes/*/like").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/event-likes/*/status").permitAll()
+                        // -- -- // -- //
 
                         .requestMatchers(
                                 "/api/anon-likes/**",

@@ -2,6 +2,7 @@ package CS.back.domain.eventLike.controller;
 
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.eventLike.dto.EventLikeResponseDto;
+import CS.back.domain.eventLike.dto.EventLikeStatusDto;
 import CS.back.domain.eventLike.service.EventLikeService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
@@ -24,6 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class EventLikeController {
 
     private final EventLikeService eventLikeService;
+
+    @GetMapping("/{eventId}/status")
+    public ResponseEntity<ApiResponse<EventLikeStatusDto>> status(
+            @AuthenticationPrincipal Long memberId, @PathVariable Long eventId) {
+        return ApiResponse.toResponseEntity(SuccessCode.OK, eventLikeService.getStatus(memberId, eventId));
+    }
 
     @PostMapping("/{eventId}/like")
     public ResponseEntity<ApiResponse<EventLikeResponseDto>> likeEvent(

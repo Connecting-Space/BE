@@ -5,6 +5,7 @@ import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.eventLike.dto.EventLikeResponseDto;
+import CS.back.domain.eventLike.dto.EventLikeStatusDto;
 import CS.back.domain.eventLike.entity.EventLike;
 import CS.back.domain.eventLike.repository.EventLikeRepository;
 import CS.back.domain.member.entity.Member;
@@ -27,6 +28,33 @@ public class EventLikeServiceImpl implements EventLikeService {
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
 
+    /**
+     * {@code event_like} 행 수와 {@link Event#likesCount} 컬럼을 맞춥니다.
+     * 목록/상세({@code EventMapper})는 엔티티의 likesCount를 쓰므로, 좋아요 API만 갱신하면 수치가 어긋났습니다.
+     */
+    private long syncEventLikesCountColumn(Long eventId) {
+        long likeCount = eventLikeRepository.countByEventId(eventId);
+        Event event = eventRepository.findById(eventId).orElse(null);
+        if (event != null) {
+            int capped = likeCount > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) likeCount;
+            event.setLikesCount(capped);
+            eventRepository.save(event);
+        }
+        return likeCount;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EventLikeStatusDto getStatus(Long memberId, Long eventId) {
+        if (!eventRepository.existsById(eventId)) {
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
+        }
+        long likeCount = eventLikeRepository.countByEventId(eventId);
+        boolean liked =
+                memberId != null && eventLikeRepository.existsByMemberIdAndEventId(memberId, eventId);
+        return new EventLikeStatusDto(liked, likeCount);
+    }
+
     @Override
     @Transactional
     public EventLikeResponseDto createEventLike(Long memberId, Long eventId) {
@@ -46,7 +74,7 @@ public class EventLikeServiceImpl implements EventLikeService {
             }
         }
 
-        long likeCount = eventLikeRepository.countByEventId(eventId);
+        long likeCount = syncEventLikesCountColumn(eventId);
         return new EventLikeResponseDto(eventId, true, likeCount);
     }
 
@@ -63,7 +91,7 @@ public class EventLikeServiceImpl implements EventLikeService {
 
         eventLikeRepository.deleteByMemberIdAndEventId(memberId, eventId);
 
-        long likeCount = eventLikeRepository.countByEventId(eventId);
+        long likeCount = syncEventLikesCountColumn(eventId);
         return new EventLikeResponseDto(eventId, false, likeCount);
     }
 

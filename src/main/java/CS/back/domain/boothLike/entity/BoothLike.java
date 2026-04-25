@@ -1,0 +1,44 @@
+package CS.back.domain.boothLike.entity;
+
+import CS.back.domain.booth.entity.Booth;
+import CS.back.domain.member.entity.Member;
+import CS.back.global.entity.BaseEntity;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@NoArgsConstructor
+@Getter
+@Table(
+        name = "booth_like",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"booth_id", "member_id"}),
+        indexes = {@Index(name = "idx_booth_like_booth", columnList = "booth_id")})
+public class BoothLike extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booth_id", nullable = false)
+    private Booth booth;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_id", nullable = false)
+    private Member member;
+
+    public BoothLike(Booth booth, Member member) {
+        this.booth = booth;
+        this.member = member;
+    }
+}

@@ -47,6 +47,10 @@ public class EventSchedule extends BaseEntity {
 
     private String location;
 
+    /** 카드 배경색(예: #RRGGBB). null이면 클라이언트에서 기본 팔레트로 표시 */
+    @Column(length = 32)
+    private String cardBackgroundColor;
+
     @Column(nullable = false)
     private Integer displayOrder;
 
@@ -55,13 +59,14 @@ public class EventSchedule extends BaseEntity {
 
     private Integer notificationMinutesBefore;
 
-    public EventSchedule(Event event, String category, String title, LocalDateTime startTime, LocalDateTime endTime, String location, int displayOrder, boolean notificationEnabled, Integer notificationMinutesBefore) {
+    public EventSchedule(Event event, String category, String title, LocalDateTime startTime, LocalDateTime endTime, String location, String cardBackgroundColor, int displayOrder, boolean notificationEnabled, Integer notificationMinutesBefore) {
         this.event = event;
         this.category = category;
         this.title = title;
         this.startTime = startTime;
         this.endTime = endTime;
         this.location = location;
+        this.cardBackgroundColor = cardBackgroundColor;
         this.displayOrder = displayOrder;
         this.notificationEnabled = notificationEnabled;
         this.notificationMinutesBefore = notificationMinutesBefore;
@@ -73,6 +78,7 @@ public class EventSchedule extends BaseEntity {
         this.startTime = requestDto.getStartTime();
         this.endTime = requestDto.getEndTime();
         this.location = requestDto.getLocation();
+        this.cardBackgroundColor = requestDto.getCardBackgroundColor();
         this.notificationEnabled = requestDto.getNotificationEnabled();
         this.notificationMinutesBefore = requestDto.getNotificationMinutesBefore();
     }

@@ -7,13 +7,9 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class CreateRequestDto {
-
+public class BoardUpdateRequestDto {
     private String title;
     private String description;
     private String tag;
-    private List<BoardDocument.ContentDto> contents; // 본문 구성 (Text/File 등)
-
-    private Long boothId;
-    private Long eventId;
+    private List<BoardDocument.ContentDto> contents;
 }

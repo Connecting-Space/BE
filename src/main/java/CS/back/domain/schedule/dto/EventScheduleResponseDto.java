@@ -17,6 +17,7 @@ public class EventScheduleResponseDto {
     private LocalDateTime startTime;
     private LocalDateTime endTime;
     private String location;
+    private String cardBackgroundColor;
     private Integer displayOrder;
     private boolean notificationEnabled;
     private Integer notificationMinutesBefore;
