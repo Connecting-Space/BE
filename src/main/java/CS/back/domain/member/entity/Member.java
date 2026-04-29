@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
@@ -73,6 +74,12 @@ public class Member extends BaseEntity {
     @Column(name = "role", nullable = false)
     private Role role;
 
+    @Column(name = "terms_agreed_at")
+    private LocalDateTime termsAgreedAt;
+
+    @Column(name = "privacy_policy_agreed_at")
+    private LocalDateTime privacyPolicyAgreedAt;
+
     // EventRole 연관관계
     @Builder.Default
     @OneToMany(mappedBy = "member", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
@@ -87,6 +94,7 @@ public class Member extends BaseEntity {
             String birthday,
             String profileImageUrl
     ) {
+        LocalDateTime now = LocalDateTime.now();
         return Member.builder()
                 .email(email)
                 .password(password)
@@ -99,6 +107,8 @@ public class Member extends BaseEntity {
                 .role(Role.USER)
                 .oauthProvider(OAuthProvider.LOCAL)
                 .oauthProviderId(null)
+                .termsAgreedAt(now)
+                .privacyPolicyAgreedAt(now)
                 .build();
     }
 
@@ -114,6 +124,7 @@ public class Member extends BaseEntity {
             String birthday,
             String profileImageUrl
     ) {
+        LocalDateTime now = LocalDateTime.now();
         return Member.builder()
                 .email(email)
                 .password(password)
@@ -126,6 +137,8 @@ public class Member extends BaseEntity {
                 .role(Role.ADMIN)
                 .oauthProvider(OAuthProvider.LOCAL)
                 .oauthProviderId(null)
+                .termsAgreedAt(now)
+                .privacyPolicyAgreedAt(now)
                 .build();
     }
 
@@ -145,6 +158,8 @@ public class Member extends BaseEntity {
                 .role(Role.USER)
                 .oauthProvider(provider)
                 .oauthProviderId(providerId)
+                .termsAgreedAt(null)
+                .privacyPolicyAgreedAt(null)
                 .build();
     }
 
@@ -180,6 +195,16 @@ public class Member extends BaseEntity {
         this.gender = gender;
         this.birthday = birthday;
         this.profileCompleted = true;
+    }
+
+    public void acceptRequiredPolicies() {
+        LocalDateTime now = LocalDateTime.now();
+        if (this.termsAgreedAt == null) {
+            this.termsAgreedAt = now;
+        }
+        if (this.privacyPolicyAgreedAt == null) {
+            this.privacyPolicyAgreedAt = now;
+        }
     }
 
     /*

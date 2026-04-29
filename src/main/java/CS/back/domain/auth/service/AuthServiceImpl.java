@@ -58,7 +58,7 @@ public class AuthServiceImpl implements AuthService {
         log.info("사용자 로그인 성공: memberId={}, role={}", member.getId(), member.getRole());
 
         // 사용자 정보와 토큰들 함께 응답
-        return new LoginResult(accessToken, refreshToken, userInfo);
+        return new LoginResult(member.getId(), accessToken, refreshToken, userInfo);
     }
 
     @Override

@@ -77,6 +77,7 @@ public class MemberServiceImpl implements MemberService {
         String profileImageUrl = uploadProfileImageIfPresent(profileImage);
 
         Member member = memberMapper.toEntity(requestDto, profileImageUrl);
+        member.acceptRequiredPolicies();
         Member savedMember = memberRepository.save(member);
 
         return memberMapper.toSignUpResponseDto(savedMember);
@@ -93,6 +94,7 @@ public class MemberServiceImpl implements MemberService {
         String profileImageUrl = uploadProfileImageIfPresent(profileImage);
 
         Member member = memberMapper.toAdminEntity(requestDto, profileImageUrl);
+        member.acceptRequiredPolicies();
         Member savedMember = memberRepository.save(member);
 
         return memberMapper.toSignUpResponseDto(savedMember);
@@ -177,6 +179,7 @@ public class MemberServiceImpl implements MemberService {
                 requestDto.getGender(),
                 requestDto.getBirthday()
         );
+        member.acceptRequiredPolicies();
 
         Member saved = memberRepository.save(member);
         return memberMapper.toMemberInfoResponseDto(saved);

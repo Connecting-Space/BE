@@ -14,4 +14,7 @@ public class LoginRequestDto {
 
     @NotBlank(message = "비밀번호는 필수 항목입니다.")
     private String password;
+
+    // 비로그인 방문 식별자(선택). 로그인 성공 시 익명 로그를 회원 로그로 병합할 때 사용.
+    private String visitorUuid;
 }

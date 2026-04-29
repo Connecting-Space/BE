@@ -1,5 +1,6 @@
 package CS.back.global.oauth;
 
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.member.entity.Member;
 import CS.back.global.exception.ApiException;
 import CS.back.global.security.JwtTokenProvider;
@@ -26,6 +27,7 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
 
     private final JwtTokenProvider jwtTokenProvider;
     private final SocialOAuthService socialOAuthService;
+    private final AnalyticsLogService analyticsLogService;
 
     @Value("${auth.cookie.secure:true}")
     private boolean authCookieSecure;
@@ -62,6 +64,8 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
         try {
             OAuth2UserProfile profile = OAuth2AttributeMapper.map(registrationId, oauth2User);
             Member member = socialOAuthService.findOrCreateMember(profile);
+            String visitorUuid = analyticsLogService.resolveVisitorUuid(null, request);
+            analyticsLogService.mergeAnonymousVisitorToMember(member.getId(), visitorUuid);
 
             String access = jwtTokenProvider.generateAccessToken(member.getId());
             String refresh = jwtTokenProvider.generateRefreshToken(member.getId());

@@ -2,6 +2,8 @@ package CS.back.domain.comment.service;
 
 import static CS.back.domain.comment.entity.AuthorType.USER;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.board.repository.BoardRepository;
 import CS.back.domain.booth.entity.Booth;
@@ -19,6 +21,7 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -39,6 +42,8 @@ public class CommentServiceImpl implements CommentService {
     private final BoardRepository boardRepository;
 
     private final EventRoleRepository eventRoleRepository;
+    private final AnalyticsLogService analyticsLogService;
+    private final HttpServletRequest request;
 
     // ---------------------------
     // CREATE
@@ -100,6 +105,7 @@ public class CommentServiceImpl implements CommentService {
 
         // 카운트 원자 업데이트(+1)
         increaseCommentsCountAtomic(type, dto.getTargetId());
+        trackComment(type, dto.getTargetId(), memberId);
 
         // 단건 DTO 빌드해서 반환
         return buildSingleCommentDto(saved, memberId);
@@ -413,5 +419,29 @@ public class CommentServiceImpl implements CommentService {
             return Collections.emptyMap();
         }
         return Collections.singletonMap(rootId, List.of());
+    }
+
+    private void trackComment(TargetType type, Long targetId, Long memberId) {
+        Long eventId = null;
+        Long boothId = null;
+
+        if (type == TargetType.EVENT) {
+            eventId = targetId;
+        } else if (type == TargetType.BOOTH) {
+            boothId = targetId;
+            Booth booth = boothRepository.findById(targetId).orElse(null);
+            if (booth != null) {
+                eventId = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+            }
+        }
+
+        analyticsLogService.track(
+                eventId,
+                boothId,
+                memberId,
+                analyticsLogService.resolveVisitorUuid(null, request),
+                AnalyticsActionType.COMMENT,
+                type.name(),
+                request);
     }
 }

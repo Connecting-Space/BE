@@ -1,5 +1,7 @@
 package CS.back.domain.eventLike.service;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.mapper.EventMapper;
@@ -12,6 +14,7 @@ import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -27,6 +30,8 @@ public class EventLikeServiceImpl implements EventLikeService {
     private final EventLikeRepository eventLikeRepository;
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
+    private final AnalyticsLogService analyticsLogService;
+    private final HttpServletRequest request;
 
     /**
      * {@code event_like} 행 수와 {@link Event#likesCount} 컬럼을 맞춥니다.
@@ -73,6 +78,14 @@ public class EventLikeServiceImpl implements EventLikeService {
                 throw new ApiException(ErrorCode.INTERNAL_SERVER_ERROR);
             }
         }
+        analyticsLogService.track(
+                eventId,
+                null,
+                memberId,
+                analyticsLogService.resolveVisitorUuid(null, request),
+                AnalyticsActionType.EVENT_LIKE,
+                null,
+                request);
 
         long likeCount = syncEventLikesCountColumn(eventId);
         return new EventLikeResponseDto(eventId, true, likeCount);

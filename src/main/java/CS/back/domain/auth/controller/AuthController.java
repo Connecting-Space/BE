@@ -1,5 +1,6 @@
 package CS.back.domain.auth.controller;
 
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.auth.dto.LoginRequestDto;
 import CS.back.domain.auth.dto.LoginResponseDto;
 import CS.back.domain.auth.dto.LoginResult;
@@ -9,7 +10,6 @@ import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
 import CS.back.global.security.JwtTokenProvider;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final AnalyticsLogService analyticsLogService;
     private final JwtTokenProvider jwtTokenProvider;
     // 쿠키 설정을 프로퍼티로 주입
     @Value("${auth.cookie.secure:true}")
@@ -48,18 +49,6 @@ public class AuthController {
     @Value("${auth.cookie.refresh-max-age:604800}")
     private long authCookieRefreshMaxAge;
 
-    private String extractVisitorId(HttpServletRequest req) {
-        Cookie[] cookies = req.getCookies();
-        if (cookies == null) return null;
-        for (Cookie c : cookies) {
-            if ("VISITOR_ID".equals(c.getName())) {
-                String[] parts = c.getValue().split(":");
-                if (parts.length >= 1) return parts[0];
-            }
-        }
-        return null;
-    }
-
     // 사용자 로그인
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponseDto>> login(
@@ -72,6 +61,10 @@ public class AuthController {
         LoginResult result = authService.login(request);
         String accessToken = result.getAccessToken();
         String refreshToken = result.getRefreshToken();
+
+        // 비로그인 활동 로그(visitor) -> 로그인 회원 로그(member) 병합
+        String visitorUuid = analyticsLogService.resolveVisitorUuid(request.getVisitorUuid(), httpRequest);
+        analyticsLogService.mergeAnonymousVisitorToMember(result.getMemberId(), visitorUuid);
 
         // Access Token 쿠키 생성
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)

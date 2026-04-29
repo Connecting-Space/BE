@@ -3,6 +3,7 @@ package CS.back.domain.member.dto;
 import CS.back.domain.member.entity.Gender;
 import CS.back.domain.member.entity.Role;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -37,6 +38,12 @@ public class MemberSignUpRequestDto {
 
     @NotBlank(message = "생년월일은 필수 항목입니다.")
     private String birthday;
+
+    @AssertTrue(message = "이용약관 동의는 필수입니다.")
+    private boolean termsAgreed;
+
+    @AssertTrue(message = "개인정보 처리방침 동의는 필수입니다.")
+    private boolean privacyPolicyAgreed;
 
     private Role role;
 }

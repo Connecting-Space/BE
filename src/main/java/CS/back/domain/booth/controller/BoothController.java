@@ -2,11 +2,14 @@ package CS.back.domain.booth.controller;
 
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.service.BoothService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -28,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class BoothController {
 
     private final BoothService boothService;
+    private final AnalyticsLogService analyticsLogService;
 
     // 누구나 부스 생성 가능 (이벤트 연결은 별도 API로 처리)
     @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
@@ -76,8 +81,22 @@ public class BoothController {
     }
 
     @GetMapping("/{boothId}")
-    public ResponseEntity<ApiResponse<BoothResponseDto>> getBoothById(@AuthenticationPrincipal Long memberId, @PathVariable Long boothId) {
+    public ResponseEntity<ApiResponse<BoothResponseDto>> getBoothById(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @RequestParam(value = "source", required = false) String source,
+            HttpServletRequest request) {
         BoothResponseDto booth = boothService.getBooth(memberId, boothId);
+        if (!"dashboard".equalsIgnoreCase(source)) {
+            analyticsLogService.track(
+                    null,
+                    boothId,
+                    memberId,
+                    analyticsLogService.resolveVisitorUuid(null, request),
+                    AnalyticsActionType.BOOTH_VIEW,
+                    null,
+                    request);
+        }
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 

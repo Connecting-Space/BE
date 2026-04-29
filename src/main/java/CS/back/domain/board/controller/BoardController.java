@@ -2,9 +2,14 @@ package CS.back.domain.board.controller;
 
 import CS.back.domain.board.dto.BoardResponseDto;
 import CS.back.domain.board.entity.BoardScope;
+import CS.back.domain.board.entity.Board;
+import CS.back.domain.board.repository.BoardRepository;
 import CS.back.domain.board.service.BoardService;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -28,6 +34,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class BoardController {
 
     private final BoardService boardService;
+    private final AnalyticsLogService analyticsLogService;
+    private final BoardRepository boardRepository;
 
     //부스 운영자 공지사항 작성
     @PostMapping("/api/booths/{boothId}/boards")
@@ -122,8 +130,34 @@ public class BoardController {
     @GetMapping("/api/boards/{boardId}")
     public ResponseEntity<ApiResponse<BoardResponseDto>> getBoardById(
             @AuthenticationPrincipal Long memberId,
-            @PathVariable Long boardId) {
+            @PathVariable Long boardId,
+            @RequestParam(value = "source", required = false) String source,
+            HttpServletRequest request) {
         BoardResponseDto response = boardService.getBoard(boardId);
+        if (!"dashboard".equalsIgnoreCase(source)) {
+            Board board = boardRepository.findByIdWithBoothOwnerAndEvent(boardId).orElse(null);
+            Long eventId = null;
+            Long boothId = null;
+            if (board != null) {
+                if (board.getEvent() != null) {
+                    eventId = board.getEvent().getId();
+                }
+                if (board.getBooth() != null) {
+                    boothId = board.getBooth().getId();
+                    if (eventId == null) {
+                        eventId = board.getBooth().getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+                    }
+                }
+            }
+            analyticsLogService.track(
+                    eventId,
+                    boothId,
+                    memberId,
+                    analyticsLogService.resolveVisitorUuid(null, request),
+                    AnalyticsActionType.BOARD_VIEW,
+                    String.valueOf(boardId),
+                    request);
+        }
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 }

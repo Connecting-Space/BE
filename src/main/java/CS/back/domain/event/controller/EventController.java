@@ -3,17 +3,21 @@ package CS.back.domain.event.controller;
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.service.EventService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class EventController {
 
     private final EventService eventService;
+    private final AnalyticsLogService analyticsLogService;
 
     @PreAuthorize("@auth.isAdmin(#memberId)")
     @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
@@ -75,8 +80,22 @@ public class EventController {
     }
 
     @GetMapping("/{eventId}")
-    public ResponseEntity<ApiResponse<EventResponseDto>> getEventById(@PathVariable Long eventId) {
+    public ResponseEntity<ApiResponse<EventResponseDto>> getEventById(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long eventId,
+            @RequestParam(value = "source", required = false) String source,
+            HttpServletRequest request) {
         EventResponseDto event = eventService.getEvent(eventId);
+        if (!"dashboard".equalsIgnoreCase(source)) {
+            analyticsLogService.track(
+                    eventId,
+                    null,
+                    memberId,
+                    analyticsLogService.resolveVisitorUuid(null, request),
+                    AnalyticsActionType.EVENT_VIEW,
+                    null,
+                    request);
+        }
         return ApiResponse.toResponseEntity(SuccessCode.OK, event);
     }
 

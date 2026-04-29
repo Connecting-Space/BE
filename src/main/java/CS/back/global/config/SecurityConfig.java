@@ -54,6 +54,7 @@ public class SecurityConfig {
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
 
                         .requestMatchers("/api/auth/logout").authenticated()
+                        .requestMatchers("/api/auth/refresh").permitAll()
                         .requestMatchers("/api/members/check-email").permitAll()
                         .requestMatchers("/api/members/signup").permitAll()
                         .requestMatchers("/api/members/admin/signup").permitAll()
@@ -101,6 +102,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/booth-likes/*/like").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/event-likes/*/status").permitAll()
                         // -- -- // -- //
+                        .requestMatchers(HttpMethod.POST, "/api/analytics/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/dashboard/**").authenticated()
 
                         .requestMatchers(
                                 "/api/anon-likes/**",

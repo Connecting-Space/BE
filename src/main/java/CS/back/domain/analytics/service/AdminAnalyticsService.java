@@ -1,0 +1,16 @@
+package CS.back.domain.analytics.service;
+
+import CS.back.domain.analytics.dto.AdminAnalyticsLogPageResponseDto;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+
+public interface AdminAnalyticsService {
+    AdminAnalyticsLogPageResponseDto getLogs(
+            Long eventId,
+            Long boothId,
+            AnalyticsActionType actionType,
+            Long memberId,
+            String visitorUuid,
+            String actorKey,
+            int page,
+            int size);
+}

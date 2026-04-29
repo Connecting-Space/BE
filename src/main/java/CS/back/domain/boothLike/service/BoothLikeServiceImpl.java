@@ -1,5 +1,7 @@
 package CS.back.domain.boothLike.service;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.boothLike.dto.BoothLikeResponseDto;
@@ -10,6 +12,7 @@ import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +24,8 @@ public class BoothLikeServiceImpl implements BoothLikeService {
     private final BoothLikeRepository boothLikeRepository;
     private final BoothRepository boothRepository;
     private final MemberRepository memberRepository;
+    private final AnalyticsLogService analyticsLogService;
+    private final HttpServletRequest request;
 
     @Override
     @Transactional
@@ -39,6 +44,15 @@ public class BoothLikeServiceImpl implements BoothLikeService {
         boothLikeRepository.saveAndFlush(new BoothLike(booth, member));
         booth.increaseLikesCount();
         boothRepository.save(booth);
+        Long eventId = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+        analyticsLogService.track(
+                eventId,
+                boothId,
+                memberId,
+                analyticsLogService.resolveVisitorUuid(null, request),
+                AnalyticsActionType.BOOTH_LIKE,
+                null,
+                request);
 
         long likeCount = effectiveLikeCount(booth);
         return new BoothLikeResponseDto(boothId, true, likeCount);

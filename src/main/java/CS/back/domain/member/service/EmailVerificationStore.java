@@ -7,8 +7,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class EmailVerificationStore {
 
+    private static final long CODE_TTL_MILLIS = 5L * 60L * 1000L;
+    private static final long VERIFIED_TTL_MILLIS = 24L * 60L * 60L * 1000L;
+
     private final Map<String, VerificationData> verificationStore = new ConcurrentHashMap<>();
-    private final Map<String, Boolean> verifiedEmails = new ConcurrentHashMap<>();
+    private final Map<String, Long> verifiedEmails = new ConcurrentHashMap<>();
 
     /**
      * 인증번호 저장
@@ -34,7 +37,7 @@ public class EmailVerificationStore {
         }
 
         // 5분(300초) 만료 확인
-        if (System.currentTimeMillis() - data.getTimestamp() > 300000) {
+        if (System.currentTimeMillis() - data.getTimestamp() > CODE_TTL_MILLIS) {
             verificationStore.remove(email);
             return false;
         }
@@ -43,7 +46,7 @@ public class EmailVerificationStore {
         if (data.getCode().equals(code)) {
             verificationStore.remove(email);
             // 인증 완료 표시
-            verifiedEmails.put(email, true);
+            verifiedEmails.put(email, System.currentTimeMillis());
             return true;
         }
 
@@ -57,7 +60,21 @@ public class EmailVerificationStore {
      * @return 인증 완료 여부
      */
     public boolean isEmailVerified(String email) {
-        return verifiedEmails.getOrDefault(email, false);
+        Long verifiedAt = verifiedEmails.get(email);
+        if (verifiedAt == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() - verifiedAt > VERIFIED_TTL_MILLIS) {
+            verifiedEmails.remove(email);
+            return false;
+        }
+        return true;
+    }
+
+    public void purgeExpiredData() {
+        long now = System.currentTimeMillis();
+        verificationStore.entrySet().removeIf(entry -> now - entry.getValue().getTimestamp() > VERIFIED_TTL_MILLIS);
+        verifiedEmails.entrySet().removeIf(entry -> now - entry.getValue() > VERIFIED_TTL_MILLIS);
     }
 
     /**

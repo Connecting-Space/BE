@@ -1,0 +1,128 @@
+package CS.back.domain.analytics.service;
+
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.entity.AnalyticsLog;
+import CS.back.domain.analytics.repository.AnalyticsLogRepository;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AnalyticsLogService {
+
+    private static final String VISITOR_HEADER = "X-Visitor-Id";
+    private static final String VISITOR_COOKIE = "VISITOR_ID";
+
+    private final AnalyticsLogRepository analyticsLogRepository;
+
+    @Transactional
+    public void track(
+            Long eventId,
+            Long boothId,
+            Long memberId,
+            String visitorUuid,
+            AnalyticsActionType actionType,
+            String targetKey,
+            HttpServletRequest request) {
+        AnalyticsLog log = new AnalyticsLog();
+        log.setEventId(eventId);
+        log.setBoothId(boothId);
+        log.setMemberId(memberId);
+        log.setVisitorUuid(normalize(visitorUuid));
+        log.setActionType(actionType);
+        log.setTargetKey(normalize(targetKey));
+        log.setActorKey(resolveActorKey(memberId, normalize(visitorUuid), request));
+        analyticsLogRepository.save(log);
+    }
+
+    public String resolveVisitorUuid(String providedVisitorUuid, HttpServletRequest request) {
+        String normalized = normalize(providedVisitorUuid);
+        if (normalized != null) {
+            return normalized;
+        }
+
+        String fromHeader = normalize(request.getHeader(VISITOR_HEADER));
+        if (fromHeader != null) {
+            return fromHeader;
+        }
+
+        String fromCookie = extractVisitorFromCookie(request);
+        if (fromCookie != null) {
+            return fromCookie;
+        }
+
+        return null;
+    }
+
+    @Transactional
+    public int mergeAnonymousVisitorToMember(Long memberId, String visitorUuid) {
+        String normalizedVisitorUuid = normalize(visitorUuid);
+        if (memberId == null || normalizedVisitorUuid == null) {
+            return 0;
+        }
+        return analyticsLogRepository.mergeVisitorLogsToMember(
+                memberId, "M:" + memberId, normalizedVisitorUuid);
+    }
+
+    private String resolveActorKey(Long memberId, String visitorUuid, HttpServletRequest request) {
+        if (memberId != null) {
+            return "M:" + memberId;
+        }
+        if (visitorUuid != null) {
+            return "V:" + visitorUuid;
+        }
+        String ip = normalize(request.getRemoteAddr());
+        String ua = normalize(request.getHeader("User-Agent"));
+        return "G:" + sha256((ip == null ? "" : ip) + "|" + (ua == null ? "" : ua));
+    }
+
+    private String sha256(String raw) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
+
+    private String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String extractVisitorFromCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        for (Cookie cookie : cookies) {
+            if (!VISITOR_COOKIE.equals(cookie.getName())) {
+                continue;
+            }
+            String raw = normalize(cookie.getValue());
+            if (raw == null) {
+                return null;
+            }
+            int delim = raw.indexOf(':');
+            if (delim > 0) {
+                return normalize(raw.substring(0, delim));
+            }
+            return raw;
+        }
+        return null;
+    }
+}
