@@ -32,7 +32,7 @@ public class BoothSlotInviteToken extends BaseEntity {
     private Event event;
 
     /** 배치도 노드 id — 예: slot-… */
-    @Column(name = "slot_id", nullable = false, length = 128)
+    @Column(name = "slot_id", nullable = false, length = 512)
     private String slotId;
 
     /** SHA-256 hex of opaque token */

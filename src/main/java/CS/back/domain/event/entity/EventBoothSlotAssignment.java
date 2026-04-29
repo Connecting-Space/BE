@@ -39,7 +39,7 @@ public class EventBoothSlotAssignment extends BaseEntity {
     private Event event;
 
     /** 배치도(React Flow) 노드 id — 예: slot-173… */
-    @Column(name = "slot_id", nullable = false, length = 128)
+    @Column(name = "slot_id", nullable = false, length = 512)
     private String slotId;
 
     @ManyToOne(fetch = FetchType.LAZY)
