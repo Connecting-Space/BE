@@ -11,6 +11,7 @@ import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.entity.EventRoleId;
 import CS.back.domain.event.entity.EventRoleType;
+import java.time.LocalDateTime;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
@@ -104,6 +105,7 @@ public class EventServiceImpl implements EventService {
         if (requestDto.getInviteOnly() != null) {
             event.setInviteOnly(requestDto.getInviteOnly());
         }
+        event.setStatus(EventMapper.resolveStatusBySchedule(event.getStartDate(), event.getEndDate(), LocalDateTime.now()));
 
         if (eventImages != null && !eventImages.isEmpty()) {
             String pathPrefix = "event_images/e-" + eventId;

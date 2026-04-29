@@ -52,7 +52,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-
                         .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/auth/refresh").permitAll()
                         .requestMatchers("/api/members/check-email").permitAll()

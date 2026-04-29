@@ -5,6 +5,8 @@ import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.BoothCategoryDefinition;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.Status;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,7 +62,7 @@ public class EventMapper {
         event.setStartDate(requestDto.getStartDate());
         event.setEndDate(requestDto.getEndDate());
         event.setLocation(requestDto.getLocation());
-        event.setStatus(requestDto.getStatus());
+        event.setStatus(resolveStatusBySchedule(requestDto.getStartDate(), requestDto.getEndDate(), LocalDateTime.now()));
         event.setTitleImage(eventImageUrl);
         event.setBoothCategories(normalizeCategoryDefinitions(requestDto.getCategories()));
         event.setInviteOnly(Boolean.TRUE.equals(requestDto.getInviteOnly()));
@@ -74,7 +76,7 @@ public class EventMapper {
         dto.setDescription(event.getDescription());
         dto.setStartDate(event.getStartDate());
         dto.setEndDate(event.getEndDate());
-        dto.setStatus(event.getStatus());
+        dto.setStatus(resolveStatusBySchedule(event.getStartDate(), event.getEndDate(), LocalDateTime.now()));
         dto.setLocation(event.getLocation());
         dto.setMapLayout(event.getMapLayout());
         dto.setViewCount(event.getViewCount());
@@ -109,5 +111,18 @@ public class EventMapper {
         }
 
         return dto;
+    }
+
+    public static Status resolveStatusBySchedule(LocalDateTime startDate, LocalDateTime endDate, LocalDateTime now) {
+        if (startDate == null || endDate == null) {
+            return Status.UPCOMING;
+        }
+        if (now.isBefore(startDate)) {
+            return Status.UPCOMING;
+        }
+        if (now.isAfter(endDate)) {
+            return Status.COMPLETED;
+        }
+        return Status.ONGOING;
     }
 }

@@ -1,6 +1,5 @@
 package CS.back.domain.event.dto;
 
-import CS.back.domain.event.entity.Status;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -23,9 +22,6 @@ public class EventCreateRequestDto {
 
     @NotEmpty(message = "행사 설명은 필수로 입력해야 합니다.")
     private String description;
-
-    @NotEmpty(message = "일정은 필수로 입력해야 합니다.")
-    private Status status;
 
     @NotNull(message = "행사 시작 날짜는 필수로 입력해야 합니다.")
     private LocalDateTime startDate;
