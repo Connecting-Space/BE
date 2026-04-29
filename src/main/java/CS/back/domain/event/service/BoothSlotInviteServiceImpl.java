@@ -4,6 +4,8 @@ import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothService;
+import CS.back.domain.consent.entity.ContentConsentActionType;
+import CS.back.domain.consent.service.ContentConsentHistoryService;
 import CS.back.domain.event.dto.BoothSlotInviteClaimRequestDto;
 import CS.back.domain.event.dto.BoothSlotInviteMintRequestDto;
 import CS.back.domain.event.dto.BoothSlotInviteMintResponseDto;
@@ -48,6 +50,7 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
     private final BoothRepository boothRepository;
     private final EventRoleService eventRoleService;
     private final BoothService boothService;
+    private final ContentConsentHistoryService contentConsentHistoryService;
     private final MapLayoutRepository mapLayoutRepository;
     private final ReactFlowMapLayoutPatcher mapLayoutPatcher;
 
@@ -138,6 +141,13 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
     @Override
     @Transactional
     public LinkBoothToSlotResponseDto claim(Long memberId, BoothSlotInviteClaimRequestDto dto) {
+        if (!Boolean.TRUE.equals(dto.getContentPolicyAgreed())) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "콘텐츠 권리 동의가 필요합니다.");
+        }
+        if (dto.getConsentVersion() == null || dto.getConsentVersion().trim().isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "동의 버전 정보가 필요합니다.");
+        }
+
         String hash = BoothSlotInviteTokenHasher.sha256Hex(dto.getToken());
         BoothSlotInviteToken token =
                 inviteTokenRepository.findByTokenHashForUpdate(hash).orElseThrow(this::invalidInvite);
@@ -219,6 +229,14 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
         token.setUsedAt(LocalDateTime.now());
         token.setUsedByMember(member);
         inviteTokenRepository.save(token);
+
+        contentConsentHistoryService.record(
+                member,
+                ContentConsentActionType.BOOTH_SLOT_INVITE_CLAIM,
+                dto.getConsentVersion().trim(),
+                eventId,
+                managed.getId(),
+                slotId);
 
         MapLayoutDto mapLayoutDto = buildLatestMapLayoutDto(eventId);
         return new LinkBoothToSlotResponseDto(linked, mapLayoutDto);

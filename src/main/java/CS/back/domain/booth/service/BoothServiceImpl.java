@@ -7,6 +7,8 @@ import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.mapper.BoothMapper;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.boothLike.repository.BoothLikeRepository;
+import CS.back.domain.consent.entity.ContentConsentActionType;
+import CS.back.domain.consent.service.ContentConsentHistoryService;
 import CS.back.domain.booth.dto.CreateRequestDto;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.evaluation.entity.Evaluation;
@@ -63,6 +65,7 @@ public class BoothServiceImpl implements BoothService {
     private final S3UploadUtil s3UploadUtil;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
+    private final ContentConsentHistoryService contentConsentHistoryService;
 
 
     @Override
@@ -73,6 +76,7 @@ public class BoothServiceImpl implements BoothService {
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId));
 
         CreateRequestDto requestDto = objectMapper.readValue(boothData, CreateRequestDto.class);
+        validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
 
         // 누구나 부스 생성 가능 (이벤트 연결은 별도 API에서 처리)
         String pathPrefix = "booth_images/m-" + memberId;
@@ -81,6 +85,13 @@ public class BoothServiceImpl implements BoothService {
         Booth booth = BoothMapper.toEntity(member, requestDto, uploadedUrls.isEmpty() ? "" : uploadedUrls.get(0));
         booth.setImageUrls(uploadedUrls);
         boothRepository.save(booth);
+        contentConsentHistoryService.record(
+                member,
+                ContentConsentActionType.BOOTH_CREATE,
+                requestDto.getConsentVersion().trim(),
+                null,
+                booth.getId(),
+                null);
         return CompletableFuture.completedFuture(BoothMapper.toResponseDto(booth));
     }
 
@@ -93,6 +104,7 @@ public class BoothServiceImpl implements BoothService {
         }
 
         UpdateRequestDto requestDto = objectMapper.readValue(boothData, UpdateRequestDto.class);
+        validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
 
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
@@ -132,6 +144,15 @@ public class BoothServiceImpl implements BoothService {
         // else: 새 파일 없음 + clearGallery 아님 → 기존 titleImage / imageUrls 유지
 
         Booth updated = boothRepository.save(booth);
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId));
+        contentConsentHistoryService.record(
+                member,
+                ContentConsentActionType.BOOTH_UPDATE,
+                requestDto.getConsentVersion().trim(),
+                null,
+                updated.getId(),
+                null);
         return CompletableFuture.completedFuture(BoothMapper.toResponseDto(updated));
     }
 
@@ -368,6 +389,15 @@ public class BoothServiceImpl implements BoothService {
         if (next != null && !next.equals(cur)) {
             ev.setMapLayout(next);
             eventRepository.save(ev);
+        }
+    }
+
+    private void validateContentConsent(Boolean contentPolicyAgreed, String consentVersion) {
+        if (!Boolean.TRUE.equals(contentPolicyAgreed)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "콘텐츠 권리 동의가 필요합니다.");
+        }
+        if (consentVersion == null || consentVersion.trim().isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "동의 버전 정보가 필요합니다.");
         }
     }
 }
