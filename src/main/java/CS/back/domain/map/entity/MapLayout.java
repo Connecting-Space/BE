@@ -32,8 +32,7 @@ public class MapLayout extends BaseEntity {
     @JoinColumn(name = "event_id", nullable = false, unique = true)
     private Event event;
 
-    @Column(name = "map_json", columnDefinition = "TEXT")
+    @Column(name = "map_json", columnDefinition = "LONGTEXT")
     private String mapJson;
-
 }
 
