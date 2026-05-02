@@ -364,6 +364,23 @@ public class BoothServiceImpl implements BoothService {
         return booth.getOwner() != null && booth.getOwner().getId().equals(memberId);
     }
 
+    @Override
+    @Transactional
+    public String uploadInlineImage(Long memberId, MultipartFile file) {
+        if (!memberRepository.existsById(memberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
+        }
+        if (file == null || file.isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "업로드할 이미지 파일이 없습니다.");
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "이미지 파일만 업로드할 수 있습니다.");
+        }
+        String pathPrefix = "booth_contents/m-" + memberId;
+        return s3UploadUtil.uploadSync(file, pathPrefix, "");
+    }
+
     /** MapLayout 행 또는 Event.mapLayout 중 존재하는 쪽에 JSON 패치를 반영합니다. */
     private void patchEventOrMapLayoutJson(Long eventId, UnaryOperator<String> patch) {
         Optional<MapLayout> mapOpt = mapLayoutRepository.findByEventId(eventId);

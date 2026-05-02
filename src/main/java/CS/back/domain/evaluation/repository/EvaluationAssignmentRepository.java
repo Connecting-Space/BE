@@ -15,4 +15,6 @@ public interface EvaluationAssignmentRepository extends JpaRepository<Evaluation
     Optional<EvaluationAssignment> findByIdAndEvent_Id(Long id, Long eventId);
 
     List<EvaluationAssignment> findByTargetTypeAndTargetId(EvaluationTargetType targetType, Long targetId);
+
+    void deleteByJudgeMember_Id(Long judgeMemberId);
 }

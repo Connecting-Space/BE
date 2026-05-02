@@ -18,14 +18,12 @@ public class SocialOAuthService {
 
     private final MemberRepository memberRepository;
 
-    @Transactional
-    public Member findOrCreateMember(OAuth2UserProfile profile) {
-        return memberRepository
-                .findByOauthProviderAndOauthProviderId(profile.provider(), profile.providerSubjectId())
-                .orElseGet(() -> registerNewOrLink(profile));
+    @Transactional(readOnly = true)
+    public Optional<Member> findExistingSocialMember(OAuth2UserProfile profile) {
+        return memberRepository.findByOauthProviderAndOauthProviderId(profile.provider(), profile.providerSubjectId());
     }
 
-    private Member registerNewOrLink(OAuth2UserProfile profile) {
+    public void validateSocialSignUpAllowed(OAuth2UserProfile profile) {
         Optional<Member> byEmail = memberRepository.findByEmail(profile.email());
         if (byEmail.isPresent()) {
             Member existing = byEmail.get();
@@ -39,13 +37,5 @@ public class SocialOAuthService {
             log.warn("이메일 충돌: 다른 소셜 가입. email={}", profile.email());
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS, "이미 다른 소셜 계정으로 가입된 이메일입니다.");
         }
-        return memberRepository.save(
-                Member.createOAuthMember(
-                        profile.email(),
-                        profile.displayName(),
-                        profile.provider(),
-                        profile.providerSubjectId()
-                )
-        );
     }
 }

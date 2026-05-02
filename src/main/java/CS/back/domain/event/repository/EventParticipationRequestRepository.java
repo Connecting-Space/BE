@@ -14,6 +14,8 @@ public interface EventParticipationRequestRepository extends JpaRepository<Event
 
     Optional<EventParticipationRequest> findByEvent_IdAndMember_Id(Long eventId, Long memberId);
 
+    void deleteByMember_Id(Long memberId);
+
     @Query(
             "select r from EventParticipationRequest r join fetch r.member m where r.event.id = :eventId"
                     + " and r.status = :status order by r.createdAt asc")

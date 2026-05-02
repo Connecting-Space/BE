@@ -14,7 +14,9 @@ import java.security.Key;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
@@ -294,5 +296,51 @@ public class JwtTokenProvider {
 
     public Long getShareId(String token) {
         return Long.parseLong(getAllClaims(token).getSubject());
+    }
+
+    public String generateSocialSignupToken(String provider, String providerId, String email, String name) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + Duration.ofMinutes(10).toMillis());
+        return Jwts.builder()
+                .setSubject(email)
+                .claim("type", "SOCIAL_SIGNUP")
+                .claim("provider", provider)
+                .claim("providerId", providerId)
+                .claim("email", email)
+                .claim("name", name)
+                .setIssuedAt(now)
+                .setExpiration(expiryDate)
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public boolean isSocialSignupToken(String token) {
+        try {
+            return "SOCIAL_SIGNUP".equals(getTokenType(token));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public Map<String, String> getSocialSignupClaims(String token) {
+        Claims claims = getAllClaims(token);
+        Map<String, String> result = new HashMap<>();
+        result.put("provider", (String) claims.get("provider"));
+        result.put("providerId", (String) claims.get("providerId"));
+        result.put("email", (String) claims.get("email"));
+        result.put("name", (String) claims.get("name"));
+        return result;
+    }
+
+    public String resolveSocialSignupTokenFromCookie(HttpServletRequest request) {
+        if (request.getCookies() == null)
+            return null;
+        for (Cookie cookie : request.getCookies()) {
+            if ("socialSignupToken".equals(cookie.getName())) {
+                String value = cookie.getValue();
+                return value.startsWith("Bearer ") ? value.substring(7) : value;
+            }
+        }
+        return null;
     }
 }

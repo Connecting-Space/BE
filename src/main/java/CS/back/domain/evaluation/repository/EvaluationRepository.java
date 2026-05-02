@@ -13,4 +13,6 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, Long> {
     List<Evaluation> findByEvent_IdAndTargetTypeAndTargetId(Long eventId, EvaluationTargetType targetType, Long targetId);
     List<Evaluation> findByTargetTypeAndTargetId(EvaluationTargetType targetType, Long targetId);
     Optional<Evaluation> findByIdAndEvent_Id(Long id, Long eventId);
+
+    void deleteByJudgeMember_Id(Long judgeMemberId);
 }

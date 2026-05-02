@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,4 +21,8 @@ public interface BoothSlotInviteTokenRepository extends JpaRepository<BoothSlotI
     List<BoothSlotInviteToken> findByEvent_IdAndSlotIdAndUsedAtIsNullAndRevokedAtIsNull(Long eventId, String slotId);
 
     List<BoothSlotInviteToken> findByEvent_Id(Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update BoothSlotInviteToken t set t.usedByMember = null where t.usedByMember.id = :memberId")
+    int clearUsedByMember(@Param("memberId") Long memberId);
 }

@@ -54,6 +54,16 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
     @Query("""
         select l
         from AnalyticsLog l
+        where l.boothId = :boothId
+          and l.actionType in :actionTypes
+        order by l.createdAt asc, l.id asc
+    """)
+    List<AnalyticsLog> findLogsByBoothAndActionTypesOrderByCreatedAt(
+            @Param("boothId") Long boothId, @Param("actionTypes") Collection<AnalyticsActionType> actionTypes);
+
+    @Query("""
+        select l
+        from AnalyticsLog l
         where (:eventId is null or l.eventId = :eventId)
           and (:boothId is null or l.boothId = :boothId)
           and (:actionType is null or l.actionType = :actionType)

@@ -63,30 +63,53 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
 
         try {
             OAuth2UserProfile profile = OAuth2AttributeMapper.map(registrationId, oauth2User);
-            Member member = socialOAuthService.findOrCreateMember(profile);
-            String visitorUuid = analyticsLogService.resolveVisitorUuid(null, request);
-            analyticsLogService.mergeAnonymousVisitorToMember(member.getId(), visitorUuid);
+            var existing = socialOAuthService.findExistingSocialMember(profile);
 
-            String access = jwtTokenProvider.generateAccessToken(member.getId());
-            String refresh = jwtTokenProvider.generateRefreshToken(member.getId());
+            if (existing.isPresent()) {
+                Member member = existing.get();
+                String visitorUuid = analyticsLogService.resolveVisitorUuid(null, request);
+                analyticsLogService.mergeAnonymousVisitorToMember(member.getId(), visitorUuid);
 
-            response.addHeader(HttpHeaders.SET_COOKIE, buildAccessCookie(access).toString());
-            response.addHeader(HttpHeaders.SET_COOKIE, buildRefreshCookie(refresh).toString());
+                String access = jwtTokenProvider.generateAccessToken(member.getId());
+                String refresh = jwtTokenProvider.generateRefreshToken(member.getId());
 
-            String email = URLEncoder.encode(member.getEmail(), StandardCharsets.UTF_8);
-            String name = URLEncoder.encode(member.getName(), StandardCharsets.UTF_8);
-            String profileImageUrlPart = "";
-            String pic = member.getProfileImageUrl();
-            if (pic != null && !pic.isEmpty()) {
-                profileImageUrlPart = "&profileImageUrl=" + URLEncoder.encode(pic, StandardCharsets.UTF_8);
+                response.addHeader(HttpHeaders.SET_COOKIE, buildAccessCookie(access).toString());
+                response.addHeader(HttpHeaders.SET_COOKIE, buildRefreshCookie(refresh).toString());
+                response.addHeader(HttpHeaders.SET_COOKIE, clearSocialSignupCookie().toString());
+
+                String email = URLEncoder.encode(member.getEmail(), StandardCharsets.UTF_8);
+                String name = URLEncoder.encode(member.getName(), StandardCharsets.UTF_8);
+                String profileImageUrlPart = "";
+                String pic = member.getProfileImageUrl();
+                if (pic != null && !pic.isEmpty()) {
+                    profileImageUrlPart = "&profileImageUrl=" + URLEncoder.encode(pic, StandardCharsets.UTF_8);
+                }
+                String target = oauth2FrontendRedirectUrl;
+                String sep = target.contains("?") ? "&" : "?";
+                target = target + sep + "oauth=success&email=" + email + "&name=" + name
+                        + "&profileCompleted=true"
+                        + profileImageUrlPart;
+
+                log.info("OAuth2 로그인 성공(기존 회원): provider={}, memberId={}", registrationId, member.getId());
+                getRedirectStrategy().sendRedirect(request, response, target);
+                return;
             }
+
+            socialOAuthService.validateSocialSignUpAllowed(profile);
+            String pending = jwtTokenProvider.generateSocialSignupToken(
+                    profile.provider().name(),
+                    profile.providerSubjectId(),
+                    profile.email(),
+                    profile.displayName());
+            response.addHeader(HttpHeaders.SET_COOKIE, buildSocialSignupCookie(pending).toString());
+
             String target = oauth2FrontendRedirectUrl;
             String sep = target.contains("?") ? "&" : "?";
-            target = target + sep + "oauth=success&email=" + email + "&name=" + name
-                    + "&profileCompleted=" + member.isProfileCompleted()
-                    + profileImageUrlPart;
-
-            log.info("OAuth2 로그인 성공: provider={}, memberId={}", registrationId, member.getId());
+            String safeName = profile.displayName() != null ? profile.displayName() : "";
+            target = target + sep + "oauth=pending"
+                    + "&email=" + URLEncoder.encode(profile.email(), StandardCharsets.UTF_8)
+                    + "&name=" + URLEncoder.encode(safeName, StandardCharsets.UTF_8);
+            log.info("OAuth2 온보딩 대기 토큰 발급: provider={}, email={}", registrationId, profile.email());
             getRedirectStrategy().sendRedirect(request, response, target);
         } catch (ApiException e) {
             log.warn("OAuth2 로그인 실패(비즈니스): {}", e.getMessage());
@@ -122,6 +145,26 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
                 .sameSite(authCookieSameSite)
                 .path(authCookiePath)
                 .maxAge(authCookieRefreshMaxAge)
+                .build();
+    }
+
+    private ResponseCookie buildSocialSignupCookie(String token) {
+        return ResponseCookie.from("socialSignupToken", token)
+                .httpOnly(true)
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(600)
+                .build();
+    }
+
+    private ResponseCookie clearSocialSignupCookie() {
+        return ResponseCookie.from("socialSignupToken", "")
+                .httpOnly(true)
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(0)
                 .build();
     }
 }

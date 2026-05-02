@@ -1,6 +1,7 @@
 package CS.back.domain.dashboard.service;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
@@ -10,7 +11,10 @@ import CS.back.domain.event.repository.EventRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class DashboardServiceImpl implements DashboardService {
+    private static final DateTimeFormatter DAY_LABEL_FORMATTER = DateTimeFormatter.ofPattern("MM/dd");
 
     private static final List<AnalyticsActionType> VIEW_ACTIONS =
             List.of(AnalyticsActionType.EVENT_VIEW, AnalyticsActionType.BOOTH_VIEW);
@@ -158,6 +163,15 @@ public class DashboardServiceImpl implements DashboardService {
                                         .value(row.getValue() == null ? 0L : row.getValue())
                                         .build())
                         .toList();
+        List<AnalyticsLog> viewLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
+                boothId, List.of(AnalyticsActionType.BOOTH_VIEW));
+        List<AnalyticsLog> interactionLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
+                boothId, BOOTH_INTERACTION_ACTIONS);
+        List<BoothOperatorDashboardResponseDto.TrendPointDto> dailyViewTrend = buildDailyTrend(viewLogs, 7);
+        List<BoothOperatorDashboardResponseDto.TrendPointDto> weeklyViewTrend = buildWeeklyTrend(viewLogs, 8);
+        List<BoothOperatorDashboardResponseDto.TrendPointDto> dailyInteractionTrend = buildDailyTrend(interactionLogs, 7);
+        List<BoothOperatorDashboardResponseDto.TrendPointDto> weeklyInteractionTrend =
+                buildWeeklyTrend(interactionLogs, 8);
 
         return BoothOperatorDashboardResponseDto.builder()
                 .boothId(boothId)
@@ -168,7 +182,58 @@ public class DashboardServiceImpl implements DashboardService {
                 .imageClickOrExpandCount(imageClickOrExpandCount)
                 .externalLinkClickCount(externalLinkClickCount)
                 .linkClickMetrics(linkClickMetrics)
+                .dailyViewTrend(dailyViewTrend)
+                .weeklyViewTrend(weeklyViewTrend)
+                .dailyInteractionTrend(dailyInteractionTrend)
+                .weeklyInteractionTrend(weeklyInteractionTrend)
                 .build();
+    }
+
+    private List<BoothOperatorDashboardResponseDto.TrendPointDto> buildDailyTrend(List<AnalyticsLog> logs, int days) {
+        LocalDate today = LocalDate.now();
+        Map<LocalDate, Long> countByDay = new HashMap<>();
+        for (AnalyticsLog log : logs) {
+            if (log.getCreatedAt() == null) {
+                continue;
+            }
+            LocalDate day = log.getCreatedAt().toLocalDate();
+            countByDay.put(day, countByDay.getOrDefault(day, 0L) + 1L);
+        }
+
+        List<BoothOperatorDashboardResponseDto.TrendPointDto> points = new java.util.ArrayList<>();
+        for (int i = days - 1; i >= 0; i--) {
+            LocalDate day = today.minusDays(i);
+            points.add(BoothOperatorDashboardResponseDto.TrendPointDto.builder()
+                    .label(day.format(DAY_LABEL_FORMATTER))
+                    .value(countByDay.getOrDefault(day, 0L))
+                    .build());
+        }
+        return points;
+    }
+
+    private List<BoothOperatorDashboardResponseDto.TrendPointDto> buildWeeklyTrend(List<AnalyticsLog> logs, int weeks) {
+        LocalDate thisWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        Map<LocalDate, Long> countByWeekStart = new HashMap<>();
+        for (AnalyticsLog log : logs) {
+            if (log.getCreatedAt() == null) {
+                continue;
+            }
+            LocalDate weekStart = log.getCreatedAt()
+                    .toLocalDate()
+                    .with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            countByWeekStart.put(weekStart, countByWeekStart.getOrDefault(weekStart, 0L) + 1L);
+        }
+
+        List<BoothOperatorDashboardResponseDto.TrendPointDto> points = new java.util.ArrayList<>();
+        for (int i = weeks - 1; i >= 0; i--) {
+            LocalDate weekStart = thisWeekStart.minusWeeks(i);
+            LocalDate weekEnd = weekStart.plusDays(6);
+            points.add(BoothOperatorDashboardResponseDto.TrendPointDto.builder()
+                    .label(weekStart.format(DAY_LABEL_FORMATTER) + "~" + weekEnd.format(DAY_LABEL_FORMATTER))
+                    .value(countByWeekStart.getOrDefault(weekStart, 0L))
+                    .build());
+        }
+        return points;
     }
 
     private String resolveBoothName(Map<Long, Booth> boothMap, Long boothId) {

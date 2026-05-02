@@ -5,6 +5,9 @@ import CS.back.domain.auth.dto.LoginRequestDto;
 import CS.back.domain.auth.dto.LoginResponseDto;
 import CS.back.domain.auth.dto.LoginResult;
 import CS.back.domain.auth.service.AuthService;
+import CS.back.domain.member.dto.MemberInfoResponseDto;
+import CS.back.domain.member.dto.MemberOnboardingRequestDto;
+import CS.back.domain.member.service.MemberService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
@@ -33,6 +36,7 @@ public class AuthController {
     private final AuthService authService;
     private final AnalyticsLogService analyticsLogService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final MemberService memberService;
     // 쿠키 설정을 프로퍼티로 주입
     @Value("${auth.cookie.secure:true}")
     private boolean authCookieSecure;
@@ -169,6 +173,47 @@ public class AuthController {
         response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
 
         return ApiResponse.toResponseEntity(SuccessCode.OK, "Access Token이 재발급되었습니다.");
+    }
+
+    @PostMapping("/social/complete-signup")
+    public ResponseEntity<ApiResponse<MemberInfoResponseDto>> completeSocialSignup(
+            @Valid @RequestBody MemberOnboardingRequestDto requestDto,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
+        String pendingToken = jwtTokenProvider.resolveSocialSignupTokenFromCookie(request);
+        MemberInfoResponseDto userInfo = memberService.completeSocialSignup(pendingToken, requestDto);
+
+        String accessToken = jwtTokenProvider.generateAccessToken(userInfo.getId());
+        String refreshToken = jwtTokenProvider.generateRefreshToken(userInfo.getId());
+
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)
+                .httpOnly(true)
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(authCookieAccessMaxAge)
+                .build();
+        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
+                .httpOnly(true)
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(authCookieRefreshMaxAge)
+                .build();
+        ResponseCookie clearPendingCookie = ResponseCookie.from("socialSignupToken", "")
+                .httpOnly(true)
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path(authCookiePath)
+                .maxAge(0)
+                .build();
+
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, clearPendingCookie.toString());
+
+        return ApiResponse.toResponseEntity(SuccessCode.OK, userInfo);
     }
 
 }

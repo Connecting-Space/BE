@@ -8,12 +8,21 @@ import CS.back.domain.member.dto.MemberInfoResponseDto;
 import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
 import CS.back.domain.member.dto.MemberSignUpResponseDto;
+import CS.back.domain.consent.entity.PolicyConsentActionType;
+import CS.back.domain.consent.service.PolicyConsentHistoryService;
 import CS.back.domain.board.repository.BoardRepository;
 import CS.back.domain.board.service.BoardService;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothService;
 import CS.back.domain.comment.repository.CommentRepository;
+import CS.back.domain.consent.repository.ContentConsentHistoryRepository;
+import CS.back.domain.consent.repository.PolicyConsentHistoryRepository;
+import CS.back.domain.evaluation.repository.EvaluationAssignmentRepository;
+import CS.back.domain.evaluation.repository.EvaluationRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.event.repository.BoothSlotInviteTokenRepository;
+import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
+import CS.back.domain.event.repository.EventParticipationRequestRepository;
 import CS.back.domain.boothLike.repository.BoothLikeRepository;
 import CS.back.domain.eventBookmark.repository.EventBookmarkRepository;
 import CS.back.domain.eventLike.repository.EventLikeRepository;
@@ -30,7 +39,9 @@ import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import CS.back.global.security.JwtTokenProvider;
 import java.security.SecureRandom;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -65,6 +76,15 @@ public class MemberServiceImpl implements MemberService {
     private final BoothRepository boothRepository;
     private final BoothService boothService;
     private final S3AsyncService s3AsyncService;
+    private final PolicyConsentHistoryService policyConsentHistoryService;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final ContentConsentHistoryRepository contentConsentHistoryRepository;
+    private final PolicyConsentHistoryRepository policyConsentHistoryRepository;
+    private final EventParticipationRequestRepository eventParticipationRequestRepository;
+    private final EventBoothSlotAssignmentRepository eventBoothSlotAssignmentRepository;
+    private final BoothSlotInviteTokenRepository boothSlotInviteTokenRepository;
+    private final EvaluationRepository evaluationRepository;
+    private final EvaluationAssignmentRepository evaluationAssignmentRepository;
 
     @Override
     @Transactional
@@ -79,6 +99,7 @@ public class MemberServiceImpl implements MemberService {
         Member member = memberMapper.toEntity(requestDto, profileImageUrl);
         member.acceptRequiredPolicies();
         Member savedMember = memberRepository.save(member);
+        policyConsentHistoryService.recordRequiredPolicyConsent(savedMember, PolicyConsentActionType.SIGN_UP);
 
         return memberMapper.toSignUpResponseDto(savedMember);
     }
@@ -96,6 +117,7 @@ public class MemberServiceImpl implements MemberService {
         Member member = memberMapper.toAdminEntity(requestDto, profileImageUrl);
         member.acceptRequiredPolicies();
         Member savedMember = memberRepository.save(member);
+        policyConsentHistoryService.recordRequiredPolicyConsent(savedMember, PolicyConsentActionType.ADMIN_SIGN_UP);
 
         return memberMapper.toSignUpResponseDto(savedMember);
     }
@@ -182,6 +204,53 @@ public class MemberServiceImpl implements MemberService {
         member.acceptRequiredPolicies();
 
         Member saved = memberRepository.save(member);
+        policyConsentHistoryService.recordRequiredPolicyConsent(saved, PolicyConsentActionType.SOCIAL_ONBOARDING);
+        return memberMapper.toMemberInfoResponseDto(saved);
+    }
+
+    @Override
+    @Transactional
+    public MemberInfoResponseDto completeSocialSignup(String pendingToken, MemberOnboardingRequestDto requestDto) {
+        if (!StringUtils.hasText(pendingToken)) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "소셜 가입 세션이 없습니다.");
+        }
+        if (!jwtTokenProvider.validateToken(pendingToken) || !jwtTokenProvider.isSocialSignupToken(pendingToken)) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "소셜 가입 세션이 유효하지 않거나 만료되었습니다.");
+        }
+
+        Map<String, String> claims = jwtTokenProvider.getSocialSignupClaims(pendingToken);
+        String providerRaw = claims.get("provider");
+        String providerId = claims.get("providerId");
+        String email = claims.get("email");
+        String defaultName = claims.get("name");
+
+        OAuthProvider provider;
+        try {
+            provider = OAuthProvider.valueOf(providerRaw);
+        } catch (Exception e) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "지원하지 않는 소셜 제공자입니다.");
+        }
+
+        if (memberRepository.findByOauthProviderAndOauthProviderId(provider, providerId).isPresent()) {
+            throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS, "이미 가입된 소셜 계정입니다. 로그인해 주세요.");
+        }
+
+        memberRepository.findByEmail(email).ifPresent(existing -> {
+            if (existing.getOauthProvider() == null || existing.getOauthProvider() == OAuthProvider.LOCAL) {
+                throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS, "이미 일반 회원가입된 이메일입니다.");
+            }
+            throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS, "이미 다른 소셜 계정으로 가입된 이메일입니다.");
+        });
+
+        Member member = Member.createOAuthMember(email, defaultName, provider, providerId);
+        member.completeProfileDetails(
+                requestDto.getName(),
+                requestDto.getAddress(),
+                requestDto.getGender(),
+                requestDto.getBirthday());
+        member.acceptRequiredPolicies();
+        Member saved = memberRepository.save(member);
+        policyConsentHistoryService.recordRequiredPolicyConsent(saved, PolicyConsentActionType.SOCIAL_ONBOARDING);
         return memberMapper.toMemberInfoResponseDto(saved);
     }
 
@@ -361,7 +430,14 @@ public class MemberServiceImpl implements MemberService {
         eventLikeRepository.deleteByMemberId(memberId);
         commentRepository.deleteRepliesWhereParentAuthoredByMember(memberId);
         commentRepository.deleteByMemberId(memberId);
+        evaluationAssignmentRepository.deleteByJudgeMember_Id(memberId);
+        evaluationRepository.deleteByJudgeMember_Id(memberId);
+        boothSlotInviteTokenRepository.clearUsedByMember(memberId);
+        eventParticipationRequestRepository.deleteByMember_Id(memberId);
+        eventBoothSlotAssignmentRepository.deleteByMember_Id(memberId);
         eventRoleRepository.deleteByMemberId(memberId);
+        contentConsentHistoryRepository.deleteByMember_Id(memberId);
+        policyConsentHistoryRepository.deleteByMember_Id(memberId);
 
         var boardIds = boardRepository.findByAuthor_Id(memberId).stream()
                 .map(b -> b.getId())

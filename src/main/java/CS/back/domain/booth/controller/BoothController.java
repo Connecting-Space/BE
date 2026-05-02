@@ -119,4 +119,12 @@ public class BoothController {
         boothService.unlinkBoothFromEvent(memberId, boothId, eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, null);
     }
+
+    @PostMapping(value = "/inline-image/upload", consumes = MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<String>> uploadInlineImage(
+            @AuthenticationPrincipal Long memberId,
+            @RequestPart("file") MultipartFile file) {
+        String url = boothService.uploadInlineImage(memberId, file);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, url);
+    }
 }
