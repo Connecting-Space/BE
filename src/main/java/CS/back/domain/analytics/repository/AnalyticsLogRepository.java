@@ -44,6 +44,16 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
     @Query("""
         select l
         from AnalyticsLog l
+        where l.eventId = :eventId
+          and l.actionType in :actionTypes
+        order by l.createdAt asc, l.id asc
+    """)
+    List<AnalyticsLog> findLogsByEventAndActionTypesOrderByCreatedAt(
+            @Param("eventId") Long eventId, @Param("actionTypes") Collection<AnalyticsActionType> actionTypes);
+
+    @Query("""
+        select l
+        from AnalyticsLog l
         where l.boothId = :boothId
           and l.actionType = :actionType
         order by l.createdAt asc, l.id asc
@@ -139,6 +149,16 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("boothId") Long boothId, @Param("actionType") AnalyticsActionType actionType);
 
     @Query("""
+        select count(distinct l.actorKey)
+        from AnalyticsLog l
+        where l.actionType = :actionType
+          and l.targetKey = :targetKey
+    """)
+    long countDistinctActorsByActionTypeAndTargetKey(
+            @Param("actionType") AnalyticsActionType actionType,
+            @Param("targetKey") String targetKey);
+
+    @Query("""
         select count(l.id)
         from AnalyticsLog l
         where l.boothId = :boothId
@@ -173,5 +193,21 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
     interface LinkMetricProjection {
         String getTargetKey();
         Long getValue();
+    }
+
+    @Query("""
+            select l.eventId as eventId, count(l.id) as cnt
+            from AnalyticsLog l
+            where l.boothId = :boothId
+              and l.actionType = :actionType
+            group by l.eventId
+            """)
+    List<EventActionCountProjection> countByBoothIdAndActionTypeGroupByEventId(
+            @Param("boothId") Long boothId, @Param("actionType") AnalyticsActionType actionType);
+
+    interface EventActionCountProjection {
+        Long getEventId();
+
+        Long getCnt();
     }
 }

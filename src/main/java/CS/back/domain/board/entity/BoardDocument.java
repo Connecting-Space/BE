@@ -27,8 +27,6 @@ public class BoardDocument {
 
     private String titleImage;
 
-    private String description;
-
     private List<ContentDto> contents;
 
     @Getter
@@ -38,5 +36,9 @@ public class BoardDocument {
     public static class ContentDto {
         private String type;
         private String value;
+        /** File(이미지) 블록일 때 가로 비율(20–100). null이면 뷰에서 기본값 처리 */
+        private Integer imageWidthPercent;
+        /** File(이미지) 블록일 때 정렬: left, center, right */
+        private String imageAlign;
     }
 }

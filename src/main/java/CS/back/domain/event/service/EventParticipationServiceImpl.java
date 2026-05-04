@@ -5,15 +5,18 @@ import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.mapper.BoothMapper;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothService;
+import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.event.dto.ApproveBoothSlotRequestDto;
 import CS.back.domain.event.dto.BoothSlotAssignmentResponseDto;
 import CS.back.domain.event.dto.LinkBoothToSlotRequestDto;
 import CS.back.domain.event.dto.LinkBoothToSlotResponseDto;
 import CS.back.domain.event.dto.ParticipationRequestResponseDto;
+import CS.back.domain.event.entity.BoothSlotInviteToken;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventBoothSlotAssignment;
 import CS.back.domain.event.entity.EventParticipationRequest;
 import CS.back.domain.event.entity.ParticipationRequestStatus;
+import CS.back.domain.event.repository.BoothSlotInviteTokenRepository;
 import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventParticipationRequestRepository;
 import CS.back.domain.event.repository.EventRepository;
@@ -25,7 +28,9 @@ import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -41,6 +46,7 @@ public class EventParticipationServiceImpl implements EventParticipationService 
 
     private final EventParticipationRequestRepository participationRequestRepository;
     private final EventBoothSlotAssignmentRepository boothSlotAssignmentRepository;
+    private final BoothSlotInviteTokenRepository boothSlotInviteTokenRepository;
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
     private final BoothRepository boothRepository;
@@ -48,6 +54,7 @@ public class EventParticipationServiceImpl implements EventParticipationService 
     private final BoothService boothService;
     private final MapLayoutRepository mapLayoutRepository;
     private final ReactFlowMapLayoutPatcher mapLayoutPatcher;
+    private final DashboardService dashboardService;
 
     @Override
     @Transactional
@@ -317,6 +324,7 @@ public class EventParticipationServiceImpl implements EventParticipationService 
 
         MapLayoutDto mapLayoutDto = buildLatestMapLayoutDto(eventId);
         BoothResponseDto linked = BoothMapper.toResponseDto(booth);
+        linked.setCooldownViewCount(dashboardService.countCooldownAppliedBoothViews(booth.getId()));
         return new LinkBoothToSlotResponseDto(linked, mapLayoutDto);
     }
 
@@ -358,6 +366,57 @@ public class EventParticipationServiceImpl implements EventParticipationService 
 
     @Override
     @Transactional
+    public void resetSlotInviteReservationForOrganizer(Long operatorMemberId, Long eventId, String slotId) {
+        if (!memberRepository.existsById(operatorMemberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+        eventRepository.findById(eventId).orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
+
+        String trimmed = slotId != null ? slotId.trim() : "";
+        if (trimmed.isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "slotId가 필요합니다.");
+        }
+
+        EventBoothSlotAssignment assignment =
+                boothSlotAssignmentRepository.findByEvent_IdAndSlotId(eventId, trimmed).orElse(null);
+        if (assignment == null) {
+            return;
+        }
+        if (assignment.getLinkedBooth() != null) {
+            throw new ApiException(
+                    ErrorCode.BAD_REQUEST,
+                    "먼저 「할당 해제(빈 부스로)」로 부스 연결을 끊은 뒤, 초대·배정을 초기화할 수 있습니다.");
+        }
+
+        Long targetMemberId = assignment.getMember().getId();
+
+        revokeActiveUnusedInviteTokensForSlot(eventId, trimmed);
+
+        if (eventRoleService.hasBoothOwnerRole(targetMemberId, eventId)) {
+            eventRoleService.removeRole(operatorMemberId, eventId, targetMemberId);
+        } else {
+            boothSlotAssignmentRepository.delete(assignment);
+            patchEventOrMapLayoutJson(
+                    eventId, json -> mapLayoutPatcher.clearBoothSlotForAssignment(json, trimmed, null));
+        }
+    }
+
+    private void revokeActiveUnusedInviteTokensForSlot(Long eventId, String slotIdTrimmed) {
+        List<BoothSlotInviteToken> active =
+                boothSlotInviteTokenRepository.findByEvent_IdAndSlotIdAndUsedAtIsNullAndRevokedAtIsNull(
+                        eventId, slotIdTrimmed);
+        if (active.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (BoothSlotInviteToken t : active) {
+            t.setRevokedAt(now);
+        }
+        boothSlotInviteTokenRepository.saveAll(active);
+    }
+
+    @Override
+    @Transactional
     public void afterBoothOwnerRoleRemoved(Long eventId, Long targetMemberId) {
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
 
@@ -383,22 +442,44 @@ public class EventParticipationServiceImpl implements EventParticipationService 
                             String linkedBoothIdStr =
                                     linked != null ? linked.getId().toString() : null;
                             boothSlotAssignmentRepository.delete(assignment);
+                            revokeActiveUnusedInviteTokensForSlot(eventId, slotId);
                             patchEventOrMapLayoutJson(
                                     eventId,
                                     json ->
                                             mapLayoutPatcher.clearBoothSlotForAssignment(
                                                     json, slotId, linkedBoothIdStr));
+                            // 슬롯에 연결된 부스는 소유자와 무관하게 이벤트에서 분리(주최자 연결 등)
+                            if (linked != null) {
+                                event.removeBooth(linked);
+                                boothRepository.save(linked);
+                            }
                         });
 
-        // 역할이 제거되면 해당 회원 소유 부스는 이벤트 목록(event_booth)에서도 확실히 분리한다.
-        List<Booth> ownedBooths = boothRepository.findAllByOwnerIdWithOwnerAndEvents(targetMemberId);
-        for (Booth booth : ownedBooths) {
-            if (booth.getEvents() != null && booth.getEvents().contains(event)) {
-                event.removeBooth(booth);
-                booth.removeEvent(event);
-                boothRepository.save(booth);
+        // event.getBooths() 기준으로 분리 — booth.getEvents().contains(event)는 엔티티 동일성으로
+        // 거의 항상 false가 되어 event_booth가 비워지지 않던 문제를 피한다.
+        List<Booth> ownerBoothsToDetach = new ArrayList<>();
+        for (Booth booth : new ArrayList<>(event.getBooths())) {
+            if (booth.getOwner() == null) {
+                continue;
             }
+            if (!booth.getOwner().getId().equals(targetMemberId)) {
+                continue;
+            }
+            ownerBoothsToDetach.add(booth);
         }
+        for (Booth booth : ownerBoothsToDetach) {
+            String boothIdStr = booth.getId().toString();
+            // 슬롯에 연결된 표현은 위에서 정리됐을 수 있음 — 맵에만 남은 실제 부스 노드(id=부스 id)·linked 참조 제거
+            patchEventOrMapLayoutJson(
+                    eventId, json -> mapLayoutPatcher.clearBoothNodesByLinkedBoothId(json, boothIdStr));
+            patchEventOrMapLayoutJson(
+                    eventId,
+                    json -> mapLayoutPatcher.removeBoothSlotNodesForAssignment(json, boothIdStr, null));
+            event.removeBooth(booth);
+            boothRepository.save(booth);
+        }
+
+        eventRepository.save(event);
     }
 
     /**

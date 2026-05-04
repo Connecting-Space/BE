@@ -2,8 +2,10 @@ package CS.back.domain.booth.service;
 
 import CS.back.domain.board.service.BoardService;
 import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.LinkDto;
 import CS.back.domain.booth.dto.UpdateRequestDto;
 import CS.back.domain.booth.entity.Booth;
+import CS.back.domain.booth.entity.BoothLink;
 import CS.back.domain.booth.mapper.BoothMapper;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.boothLike.repository.BoothLikeRepository;
@@ -11,6 +13,7 @@ import CS.back.domain.consent.entity.ContentConsentActionType;
 import CS.back.domain.consent.service.ContentConsentHistoryService;
 import CS.back.domain.booth.dto.CreateRequestDto;
 import CS.back.domain.comment.repository.CommentRepository;
+import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.evaluation.entity.Evaluation;
 import CS.back.domain.evaluation.entity.EvaluationAssignment;
 import CS.back.domain.evaluation.entity.EvaluationTargetType;
@@ -66,7 +69,15 @@ public class BoothServiceImpl implements BoothService {
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
     private final ContentConsentHistoryService contentConsentHistoryService;
+    private final DashboardService dashboardService;
 
+    private BoothResponseDto attachCooldownViewCount(BoothResponseDto dto) {
+        if (dto == null || dto.getId() == null) {
+            return dto;
+        }
+        dto.setCooldownViewCount(dashboardService.countCooldownAppliedBoothViews(dto.getId()));
+        return dto;
+    }
 
     @Override
     @Transactional
@@ -92,7 +103,7 @@ public class BoothServiceImpl implements BoothService {
                 null,
                 booth.getId(),
                 null);
-        return CompletableFuture.completedFuture(BoothMapper.toResponseDto(booth));
+        return CompletableFuture.completedFuture(attachCooldownViewCount(BoothMapper.toResponseDto(booth)));
     }
 
     @Override
@@ -112,6 +123,27 @@ public class BoothServiceImpl implements BoothService {
         if (requestDto.getName() != null) booth.setName(requestDto.getName());
         if (requestDto.getTitle() != null) booth.setTitle(requestDto.getTitle());
         if (requestDto.getDescription() != null) booth.setDescription(requestDto.getDescription());
+
+        if (requestDto.getLinks() != null) {
+            booth.getLinks().clear();
+            int order = 0;
+            for (LinkDto dto : requestDto.getLinks()) {
+                if (dto == null) {
+                    continue;
+                }
+                String label = dto.getLabel() != null ? dto.getLabel().trim() : "";
+                String url = dto.getUrl() != null ? dto.getUrl().trim() : "";
+                if (label.isEmpty() || url.isEmpty()) {
+                    continue;
+                }
+                BoothLink link = new BoothLink();
+                link.setBooth(booth);
+                link.setLabel(label);
+                link.setUrl(url);
+                link.setSortOrder(order++);
+                booth.getLinks().add(link);
+            }
+        }
 
         if (boothImages != null && !boothImages.isEmpty()) {
             String pathPrefix = "booth_images/b-" + boothId;
@@ -153,7 +185,7 @@ public class BoothServiceImpl implements BoothService {
                 null,
                 updated.getId(),
                 null);
-        return CompletableFuture.completedFuture(BoothMapper.toResponseDto(updated));
+        return CompletableFuture.completedFuture(attachCooldownViewCount(BoothMapper.toResponseDto(updated)));
     }
 
     @Override
@@ -240,6 +272,7 @@ public class BoothServiceImpl implements BoothService {
 
         return booths.stream()
                 .map(BoothMapper::toResponseDto)
+                .map(this::attachCooldownViewCount)
                 .toList();
     }
 
@@ -250,6 +283,7 @@ public class BoothServiceImpl implements BoothService {
 
         List<BoothResponseDto> boothDtos = booths.stream()
                 .map(BoothMapper::toResponseDto)
+                .map(this::attachCooldownViewCount)
                 .toList();
 
         return Optional.of(boothDtos);
@@ -273,7 +307,7 @@ public class BoothServiceImpl implements BoothService {
                     .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
         }
 
-        return BoothMapper.toResponseDto(booth);
+        return attachCooldownViewCount(BoothMapper.toResponseDto(booth));
     }
 
     @Override
@@ -302,7 +336,7 @@ public class BoothServiceImpl implements BoothService {
         // 다대다: 기존 연결을 제거하지 않고 다중 이벤트에 추가
         booth.addEvent(event);
         Booth saved = boothRepository.save(booth);
-        return CompletableFuture.completedFuture(BoothMapper.toResponseDto(saved));
+        return CompletableFuture.completedFuture(attachCooldownViewCount(BoothMapper.toResponseDto(saved)));
     }
 
     @Override
@@ -362,6 +396,14 @@ public class BoothServiceImpl implements BoothService {
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
 
         return booth.getOwner() != null && booth.getOwner().getId().equals(memberId);
+    }
+
+    @Override
+    public Optional<Long> findFirstLinkedEventId(Long boothId) {
+        if (!boothRepository.existsById(boothId)) {
+            throw new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId);
+        }
+        return boothRepository.findFirstLinkedEventIdByBoothId(boothId);
     }
 
     @Override

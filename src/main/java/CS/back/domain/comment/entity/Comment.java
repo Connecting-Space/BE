@@ -4,6 +4,7 @@ import CS.back.domain.member.entity.Member;
 import CS.back.global.entity.BaseEntity;
 import CS.back.global.entity.TargetType;
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -39,6 +40,13 @@ public class Comment extends BaseEntity {
 
     @Column(name = "content", nullable = false, length = 2000)
     private String content;
+
+    /** 부스 댓글만: 작성 시점의 이벤트 맥락(분석·대시보드용). 이벤트/게시판 댓글은 null */
+    @Column(name = "event_id")
+    private Long eventId;
+
+    @Column(name = "edited_at")
+    private LocalDateTime editedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)

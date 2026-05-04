@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -30,9 +31,11 @@ public class BoothLikeController {
 
     @PostMapping("/{boothId}/like")
     public ResponseEntity<ApiResponse<BoothLikeResponseDto>> likeBooth(
-            @AuthenticationPrincipal Long memberId, @PathVariable Long boothId) {
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @RequestParam(value = "eventId", required = false) Long eventId) {
         return ApiResponse.toResponseEntity(
-                SuccessCode.CREATED, boothLikeService.createBoothLike(memberId, boothId));
+                SuccessCode.CREATED, boothLikeService.createBoothLike(memberId, boothId, eventId));
     }
 
     @DeleteMapping("/{boothId}/like")

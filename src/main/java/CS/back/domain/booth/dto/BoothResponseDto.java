@@ -7,12 +7,14 @@ import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Getter
 @Setter
-@Builder
+@NoArgsConstructor
 @AllArgsConstructor
+@Builder
 public class BoothResponseDto {
 
     private Long id;
@@ -26,6 +28,8 @@ public class BoothResponseDto {
     private String link;
     private String description;
     private Integer viewCount;
+    /** analytics BOOTH_VIEW 쿨다운 적용 조회 — 부스 운영 대시보드 「총 방문자 수」와 동일 기준 */
+    private Long cooldownViewCount;
     private Integer likesCount;
     private Integer visitorsCount;
     private Integer commentsCount;
@@ -36,39 +40,4 @@ public class BoothResponseDto {
     private LocalDateTime updatedAt;
     private String category;
     private Set<EventSummaryDto> events;
-
-    public BoothResponseDto(
-            Long id,
-            Long ownerId,
-            String ownerName,
-            String ownerProfileImageUrl,
-            String name,
-            String title,
-            String description,
-            Integer viewCount,
-            Integer likesCount,
-            Integer visitorsCount,
-            Integer commentsCount,
-            String titleImage,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt,
-            String category
-    ) {
-        this.id = id;
-        this.ownerId = ownerId;
-        this.ownerName = ownerName;
-        this.ownerProfileImageUrl = ownerProfileImageUrl;
-        this.name = name;
-        this.title = title;
-        this.description = description;
-        this.viewCount = viewCount;
-        this.likesCount = likesCount;
-        this.visitorsCount = visitorsCount;
-        this.commentsCount = commentsCount;
-        this.titleImage = titleImage;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-        this.category = category;
-        this.events = null; // 또는 Set.of()
-    }
 }

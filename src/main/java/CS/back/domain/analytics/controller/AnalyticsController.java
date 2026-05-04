@@ -1,8 +1,14 @@
 package CS.back.domain.analytics.controller;
 
 import CS.back.domain.analytics.dto.AnalyticsTrackRequestDto;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
+import CS.back.domain.booth.service.BoothService;
+import CS.back.domain.event.dto.EventResponseDto;
+import CS.back.domain.event.service.EventService;
+import CS.back.global.exception.ApiException;
 import CS.back.global.response.ApiResponse;
+import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class AnalyticsController {
 
     private final AnalyticsLogService analyticsLogService;
+    private final EventService eventService;
+    private final BoothService boothService;
 
     @PostMapping("/events/{eventId}/track")
     public ResponseEntity<ApiResponse<Void>> trackEventAction(
@@ -27,10 +35,59 @@ public class AnalyticsController {
             @PathVariable Long eventId,
             @RequestBody AnalyticsTrackRequestDto requestDto,
             HttpServletRequest request) {
+        if (memberId != null && requestDto.getActionType() != null) {
+            if (requestDto.getActionType() == AnalyticsActionType.EVENT_VIEW) {
+                EventResponseDto ev = eventService.getEvent(eventId);
+                if (ev.getHostId() != null && ev.getHostId().equals(memberId)) {
+                    return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+                }
+            }
+            if ((requestDto.getActionType() == AnalyticsActionType.BOOTH_VIEW
+                            || requestDto.getActionType() == AnalyticsActionType.EXTERNAL_LINK_CLICK)
+                    && requestDto.getBoothId() != null
+                    && boothService.isBoothOwner(memberId, requestDto.getBoothId())) {
+                return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+            }
+        }
         String visitorUuid = analyticsLogService.resolveVisitorUuid(requestDto.getVisitorUuid(), request);
         analyticsLogService.track(
                 eventId,
                 requestDto.getBoothId(),
+                memberId,
+                visitorUuid,
+                requestDto.getActionType(),
+                requestDto.getTargetKey(),
+                request);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+    }
+
+    /**
+     * Event id 없이 부스 단위로 트래킹할 때 사용합니다. 연결된 이벤트가 있으면 첫 이벤트 id를 로그에 넣고, 없으면 null입니다.
+     */
+    @PostMapping("/booths/{boothId}/track")
+    public ResponseEntity<ApiResponse<Void>> trackBoothScopedAction(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @RequestBody AnalyticsTrackRequestDto requestDto,
+            HttpServletRequest request) {
+        if (requestDto.getActionType() == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "actionType is required");
+        }
+        if (requestDto.getBoothId() != null && !requestDto.getBoothId().equals(boothId)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "boothId does not match path");
+        }
+        if (memberId != null) {
+            if ((requestDto.getActionType() == AnalyticsActionType.BOOTH_VIEW
+                            || requestDto.getActionType() == AnalyticsActionType.EXTERNAL_LINK_CLICK)
+                    && boothService.isBoothOwner(memberId, boothId)) {
+                return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+            }
+        }
+        Long eventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
+        String visitorUuid = analyticsLogService.resolveVisitorUuid(requestDto.getVisitorUuid(), request);
+        analyticsLogService.track(
+                eventId,
+                boothId,
                 memberId,
                 visitorUuid,
                 requestDto.getActionType(),

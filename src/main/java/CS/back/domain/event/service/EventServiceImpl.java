@@ -13,6 +13,7 @@ import CS.back.domain.event.entity.EventRoleId;
 import CS.back.domain.event.entity.EventRoleType;
 import java.time.LocalDateTime;
 import CS.back.domain.event.mapper.EventMapper;
+import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.member.entity.Member;
@@ -49,6 +50,7 @@ public class EventServiceImpl implements EventService {
     private final S3UploadUtil s3UploadUtil;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
+    private final DashboardService dashboardService;
 
     @Override
     @Transactional
@@ -72,7 +74,7 @@ public class EventServiceImpl implements EventService {
         event.addEventRole(er);
         eventRepository.save(event);
 
-        return CompletableFuture.completedFuture(EventMapper.toResponseDto(event));
+        return CompletableFuture.completedFuture(toResponseDtoWithCooldownViews(event));
     }
 
     @Override
@@ -134,7 +136,7 @@ public class EventServiceImpl implements EventService {
         }
 
         Event updated = eventRepository.save(event);
-        return CompletableFuture.completedFuture(EventMapper.toResponseDto(updated));
+        return CompletableFuture.completedFuture(toResponseDtoWithCooldownViews(updated));
     }
 
     @Override
@@ -159,7 +161,7 @@ public class EventServiceImpl implements EventService {
 
         List<Event> events = eventRepository.findAllWithRoles();
         return events.stream()
-                .map(EventMapper::toResponseDto)
+                .map(this::toResponseDtoWithCooldownViews)
                 .toList();
     }
 
@@ -168,7 +170,7 @@ public class EventServiceImpl implements EventService {
         Event event = eventRepository.findByIdWithRoles(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
-        return EventMapper.toResponseDto(event);
+        return toResponseDtoWithCooldownViews(event);
     }
 
     @Override
@@ -181,8 +183,14 @@ public class EventServiceImpl implements EventService {
                 List.of("BOOTH_OWNER", "ORGANIZER", "STAFF")); // Role이 enum이면 타입에 맞게 조정
 
         return events.stream()
-                .map(EventMapper::toResponseDto)
+                .map(this::toResponseDtoWithCooldownViews)
                 .toList();
+    }
+
+    private EventResponseDto toResponseDtoWithCooldownViews(Event event) {
+        EventResponseDto dto = EventMapper.toResponseDto(event);
+        dto.setCooldownViewCount(dashboardService.countCooldownAppliedEventViews(event.getId()));
+        return dto;
     }
 
     @Override
@@ -228,6 +236,7 @@ public class EventServiceImpl implements EventService {
         for (BoothResponseDto dto : dtos) {
             dto.setImageUrls(imageMap.getOrDefault(dto.getId(), List.of()));
             dto.setLinks(linkMap.getOrDefault(dto.getId(), List.of()));
+            dto.setCooldownViewCount(dashboardService.countCooldownAppliedBoothViews(dto.getId()));
         }
         return dtos;
     }

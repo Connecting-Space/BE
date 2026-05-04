@@ -5,11 +5,13 @@ import static CS.back.domain.comment.entity.AuthorType.USER;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.board.entity.Board;
+import CS.back.domain.board.entity.BoardScope;
 import CS.back.domain.board.repository.BoardRepository;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.comment.dto.CommentRequestDto;
 import CS.back.domain.comment.dto.CommentResponseDto;
+import CS.back.domain.comment.dto.CommentUpdateDto;
 import CS.back.domain.comment.entity.AuthorType;
 import CS.back.domain.comment.entity.Comment;
 import CS.back.domain.comment.repository.CommentRepository;
@@ -22,6 +24,7 @@ import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.LocalDateTime;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -82,7 +85,30 @@ public class CommentServiceImpl implements CommentService {
             }
         }
 
+        Board boardForComment = null;
+        if (type == TargetType.BOARD) {
+            boardForComment = boardRepository
+                    .findByIdWithBoothOwnerAndEvent(dto.getTargetId())
+                    .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
+            assertBoardAllowsComments(boardForComment);
+        }
+
         Comment comment = new Comment(dto.getIsAnonymous(), type, dto.getTargetId(), dto.getContent(), member);
+
+        if (type == TargetType.BOOTH) {
+            Long eventContextId = dto.getEventId();
+            if (eventContextId == null && parent != null) {
+                eventContextId = parent.getEventId();
+            }
+            if (eventContextId != null) {
+                ensureBoothLinkedToEvent(dto.getTargetId(), eventContextId);
+                comment.setEventId(eventContextId);
+            }
+        }
+
+        if (type == TargetType.BOARD && boardForComment != null && boardForComment.getEvent() != null) {
+            comment.setEventId(boardForComment.getEvent().getId());
+        }
 
         // rootId/depth 세팅 (핵심)
         if (parent == null) {
@@ -105,9 +131,42 @@ public class CommentServiceImpl implements CommentService {
 
         // 카운트 원자 업데이트(+1)
         increaseCommentsCountAtomic(type, dto.getTargetId());
-        trackComment(type, dto.getTargetId(), memberId);
+        trackComment(type, dto.getTargetId(), memberId, saved.getEventId());
 
         // 단건 DTO 빌드해서 반환
+        return buildSingleCommentDto(saved, memberId);
+    }
+
+    @Override
+    @Transactional
+    public CommentResponseDto updateComment(Long commentId, CommentUpdateDto dto, Long memberId) {
+        if (memberId == null) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "Login required");
+        }
+        if (dto == null || dto.getContent() == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "content is required");
+        }
+        String trimmed = dto.getContent().trim();
+        if (trimmed.isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "content must not be empty");
+        }
+        if (trimmed.length() > 2000) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "content too long");
+        }
+
+        Comment comment = commentRepository.findById(commentId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "Comment not found"));
+        if (comment.isDeleted()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Cannot edit deleted comment");
+        }
+        Long authorId = (comment.getMember() != null) ? comment.getMember().getId() : null;
+        if (authorId == null || !authorId.equals(memberId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "You can edit only your own comment");
+        }
+
+        comment.setContent(trimmed);
+        comment.setEditedAt(LocalDateTime.now());
+        Comment saved = commentRepository.save(comment);
         return buildSingleCommentDto(saved, memberId);
     }
 
@@ -119,6 +178,16 @@ public class CommentServiceImpl implements CommentService {
     public List<CommentResponseDto> getComments(TargetType type, Long targetId, Long requesterMemberId) {
 
         validateCommentTargetType(type);
+
+        if (type == TargetType.BOARD) {
+            Optional<Board> ob = boardRepository.findById(targetId);
+            if (ob.isPresent()) {
+                Board b = ob.get();
+                if (b.getScope() == BoardScope.EVENT_NOTICE && !b.isCommentsEnabled()) {
+                    return Collections.emptyList();
+                }
+            }
+        }
 
         // 기본: 루트 20개
         List<Long> rootIds = commentRepository.findRootIds(type, targetId, PageRequest.of(0, 20));
@@ -161,7 +230,9 @@ public class CommentServiceImpl implements CommentService {
                         rra.memberInfo,
                         null,
                         rra.isMine,
-                        rra.isDeleted
+                        rra.isDeleted,
+                        rep.getEditedAt() != null,
+                        rep.getEventId()
                 ));
             }
 
@@ -173,7 +244,9 @@ public class CommentServiceImpl implements CommentService {
                     ra.memberInfo,
                     replyDtos,
                     ra.isMine,
-                    ra.isDeleted
+                    ra.isDeleted,
+                    root.getEditedAt() != null,
+                    root.getEventId()
             ));
         }
         return result;
@@ -256,7 +329,9 @@ public class CommentServiceImpl implements CommentService {
                 ra.memberInfo,
                 List.of(),
                 ra.isMine,
-                ra.isDeleted
+                ra.isDeleted,
+                comment.getEditedAt() != null,
+                comment.getEventId()
         );
     }
 
@@ -421,7 +496,7 @@ public class CommentServiceImpl implements CommentService {
         return Collections.singletonMap(rootId, List.of());
     }
 
-    private void trackComment(TargetType type, Long targetId, Long memberId) {
+    private void trackComment(TargetType type, Long targetId, Long memberId, Long eventContextId) {
         Long eventId = null;
         Long boothId = null;
 
@@ -429,10 +504,15 @@ public class CommentServiceImpl implements CommentService {
             eventId = targetId;
         } else if (type == TargetType.BOOTH) {
             boothId = targetId;
-            Booth booth = boothRepository.findById(targetId).orElse(null);
-            if (booth != null) {
-                eventId = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+            eventId = eventContextId;
+            if (eventId == null) {
+                Booth booth = boothRepository.findById(targetId).orElse(null);
+                if (booth != null) {
+                    eventId = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+                }
             }
+        } else if (type == TargetType.BOARD) {
+            eventId = eventContextId;
         }
 
         analyticsLogService.track(
@@ -443,5 +523,20 @@ public class CommentServiceImpl implements CommentService {
                 AnalyticsActionType.COMMENT,
                 type.name(),
                 request);
+    }
+
+    private void assertBoardAllowsComments(Board board) {
+        if (board.getScope() == BoardScope.EVENT_NOTICE && !board.isCommentsEnabled()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "이 공지에는 댓글을 달 수 없습니다.");
+        }
+    }
+
+    private void ensureBoothLinkedToEvent(Long boothId, Long eventId) {
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
+        boolean linked = booth.getEvents().stream().anyMatch(e -> e.getId().equals(eventId));
+        if (!linked) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Booth is not linked to the given event");
+        }
     }
 }

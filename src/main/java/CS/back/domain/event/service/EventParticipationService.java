@@ -38,6 +38,12 @@ public interface EventParticipationService {
     void clearSlotLinkForOrganizer(Long operatorMemberId, Long eventId, String slotId);
 
     /**
+     * 주최자: 슬롯에 남은 회원 배정·미사용 초대 토큰을 제거하고 맵을 빈 칸으로 맞춥니다.
+     * 부스 연결이 이미 끊긴 상태({@code linkedBooth} 없음)에서만 호출합니다. 이후 새 초대 링크를 발급할 수 있습니다.
+     */
+    void resetSlotInviteReservationForOrganizer(Long operatorMemberId, Long eventId, String slotId);
+
+    /**
      * 주최자가 해당 회원의 BOOTH_OWNER 역할을 제거(또는 다른 역할로 변경)한 뒤 호출합니다.
      * 승인 요청이 APPROVED로 남아 재신청이 막히지 않도록 정리하고, 부스 슬롯 배정·맵을 정리합니다.
      */

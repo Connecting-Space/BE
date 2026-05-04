@@ -24,6 +24,7 @@ import CS.back.domain.event.repository.BoothSlotInviteTokenRepository;
 import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventParticipationRequestRepository;
 import CS.back.domain.boothLike.repository.BoothLikeRepository;
+import CS.back.domain.boardLike.repository.BoardLikeRepository;
 import CS.back.domain.eventBookmark.repository.EventBookmarkRepository;
 import CS.back.domain.eventLike.repository.EventLikeRepository;
 import CS.back.domain.member.dto.MemberUpdateRequestDto;
@@ -69,6 +70,7 @@ public class MemberServiceImpl implements MemberService {
     private final EventLikeRepository eventLikeRepository;
     private final EventBookmarkRepository eventBookmarkRepository;
     private final BoothLikeRepository boothLikeRepository;
+    private final BoardLikeRepository boardLikeRepository;
     private final CommentRepository commentRepository;
     private final EventRoleRepository eventRoleRepository;
     private final BoardRepository boardRepository;
@@ -426,6 +428,7 @@ public class MemberServiceImpl implements MemberService {
         }
 
         boothLikeRepository.deleteByMemberId(memberId);
+        boardLikeRepository.deleteByMemberId(memberId);
         eventBookmarkRepository.deleteByMemberId(memberId);
         eventLikeRepository.deleteByMemberId(memberId);
         commentRepository.deleteRepliesWhereParentAuthoredByMember(memberId);

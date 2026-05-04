@@ -29,7 +29,7 @@ public class BoothLikeServiceImpl implements BoothLikeService {
 
     @Override
     @Transactional
-    public BoothLikeResponseDto createBoothLike(Long memberId, Long boothId) {
+    public BoothLikeResponseDto createBoothLike(Long memberId, Long boothId, Long eventId) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
@@ -44,9 +44,18 @@ public class BoothLikeServiceImpl implements BoothLikeService {
         boothLikeRepository.saveAndFlush(new BoothLike(booth, member));
         booth.increaseLikesCount();
         boothRepository.save(booth);
-        Long eventId = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+        final Long eventIdForAnalytics;
+        if (eventId != null) {
+            boolean linked = booth.getEvents().stream().anyMatch(e -> e.getId().equals(eventId));
+            if (!linked) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "Booth is not linked to the given event");
+            }
+            eventIdForAnalytics = eventId;
+        } else {
+            eventIdForAnalytics = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+        }
         analyticsLogService.track(
-                eventId,
+                eventIdForAnalytics,
                 boothId,
                 memberId,
                 analyticsLogService.resolveVisitorUuid(null, request),

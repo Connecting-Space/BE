@@ -3,6 +3,7 @@ package CS.back.domain.board.mapper;
 import CS.back.domain.board.dto.BoardResponseDto;
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.board.entity.BoardDocument;
+import CS.back.domain.board.entity.BoardScope;
 import CS.back.domain.member.entity.Member;
 import lombok.experimental.UtilityClass;
 
@@ -25,9 +26,17 @@ public class BoardMapper {
         dto.setId(board.getId());
         dto.setTitle(document.getTitle());
         dto.setTitleImage(document.getTitleImage());
-        dto.setDescription(document.getDescription());
-        dto.setTag(board.getTag());
+        dto.setPinned(board.getScope() == BoardScope.EVENT_FREE ? false : board.isPinned());
+        dto.setCommentsEnabled(
+                board.getScope() == BoardScope.EVENT_NOTICE ? board.isCommentsEnabled() : true);
+        if (board.getEvent() != null) {
+            dto.setEventId(board.getEvent().getId());
+        }
+        dto.setCreatedAt(board.getCreatedAt());
+        dto.setCommentsCount(board.getCommentsCount() == null ? 0 : board.getCommentsCount());
+        dto.setLikeCount(board.getLikesCount() == null ? 0L : board.getLikesCount().longValue());
         Member resolved = author != null ? author : board.getAuthor();
+        dto.setAuthorMemberId(resolved.getId());
         dto.setAuthorName(resolved.getName());
         dto.setAuthorProfileImageUrl(resolved.getProfileImageUrl());
         dto.setContents(document.getContents());

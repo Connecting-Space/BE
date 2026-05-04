@@ -21,5 +21,9 @@ public interface BoothService {
     Optional<List<BoothResponseDto>> getByEventId(Long eventId);
     BoothResponseDto getBooth(Long memberId, Long boothId);
     boolean isBoothOwner(Long memberId, Long boothId);
+
+    /** Linked event id for analytics when the request has no event id (e.g. booth-only track). */
+    Optional<Long> findFirstLinkedEventId(Long boothId);
+
     String uploadInlineImage(Long memberId, MultipartFile file);
 }

@@ -66,4 +66,42 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     @Query("delete from Comment c where c.targetType = :targetType and c.targetId = :targetId")
     int deleteByTargetTypeAndTargetId(
             @Param("targetType") TargetType targetType, @Param("targetId") Long targetId);
+
+    @Query("""
+            select c
+            from Comment c
+            left join fetch c.member
+            where c.targetType = :tt
+              and c.targetId = :boothId
+              and c.depth = 0
+              and c.deletedAt is null
+              and ((:eventId is null and c.eventId is null) or (c.eventId = :eventId))
+            order by c.createdAt desc
+            """)
+    List<Comment> findRecentRootBoothCommentsForEventContext(
+            @Param("tt") TargetType targetType,
+            @Param("boothId") Long boothId,
+            @Param("eventId") Long eventId,
+            Pageable pageable);
+
+    @Query("""
+            select distinct c.eventId
+            from Comment c
+            where c.targetType = :tt
+              and c.targetId = :boothId
+              and c.deletedAt is null
+              and c.eventId is not null
+            """)
+    List<Long> findDistinctEventIdsForBoothComments(@Param("tt") TargetType tt, @Param("boothId") Long boothId);
+
+    @Query("""
+            select case when count(c) > 0 then true else false end
+            from Comment c
+            where c.targetType = :tt
+              and c.targetId = :boothId
+              and c.eventId is null
+              and c.depth = 0
+              and c.deletedAt is null
+            """)
+    boolean existsRootBoothCommentWithoutEventContext(@Param("tt") TargetType tt, @Param("boothId") Long boothId);
 }

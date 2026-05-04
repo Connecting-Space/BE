@@ -88,14 +88,20 @@ public class BoothController {
             HttpServletRequest request) {
         BoothResponseDto booth = boothService.getBooth(memberId, boothId);
         if (!"dashboard".equalsIgnoreCase(source)) {
-            analyticsLogService.track(
-                    null,
-                    boothId,
-                    memberId,
-                    analyticsLogService.resolveVisitorUuid(null, request),
-                    AnalyticsActionType.BOOTH_VIEW,
-                    null,
-                    request);
+            boolean selfView =
+                    memberId != null
+                            && booth.getOwnerId() != null
+                            && booth.getOwnerId().equals(memberId);
+            if (!selfView) {
+                analyticsLogService.track(
+                        null,
+                        boothId,
+                        memberId,
+                        analyticsLogService.resolveVisitorUuid(null, request),
+                        AnalyticsActionType.BOOTH_VIEW,
+                        null,
+                        request);
+            }
         }
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }

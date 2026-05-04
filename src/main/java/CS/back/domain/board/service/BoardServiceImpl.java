@@ -3,12 +3,17 @@ package CS.back.domain.board.service;
 import CS.back.domain.board.dto.BoardResponseDto;
 import CS.back.domain.board.dto.BoardCreateRequestDto;
 import CS.back.domain.board.dto.BoardUpdateRequestDto;
+import CS.back.domain.board.dto.EventFreeBoardCreateRequestDto;
+import CS.back.domain.board.dto.EventFreeBoardUpdateRequestDto;
 import CS.back.domain.board.entity.Board;
 import CS.back.domain.board.entity.BoardDocument;
 import CS.back.domain.board.entity.BoardScope;
 import CS.back.domain.board.mapper.BoardMapper;
 import CS.back.domain.board.repository.BoardMongoRepository;
 import CS.back.domain.board.repository.BoardRepository;
+import CS.back.domain.boardLike.repository.BoardLikeRepository;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.event.entity.Event;
@@ -25,7 +30,6 @@ import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import org.bson.types.ObjectId;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +38,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -49,6 +59,8 @@ public class BoardServiceImpl implements BoardService {
     private final BoothRepository boothRepository;
     private final CommentRepository commentRepository;
     private final BoardMongoRepository boardMongoRepository;
+    private final BoardLikeRepository boardLikeRepository;
+    private final AnalyticsLogRepository analyticsLogRepository;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
 
@@ -142,15 +154,31 @@ public class BoardServiceImpl implements BoardService {
         }
 
         try {
-            BoardCreateRequestDto requestDto = objectMapper.readValue(boardJson, BoardCreateRequestDto.class);
             Member member = memberRepository.findById(memberId)
                     .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
-            // 1. Mongo _id만 메모리에서 부여 (DB insert는 업로드 완료 후 1회)
-            BoardDocument boardDocument = buildBoardDocumentForCreate(requestDto);
+            final BoardDocument boardDocument;
+            final Board board;
 
-            // 2. MySQL Board 생성 및 부모와 연관 설정
-            Board board = createAndAssociateForEvent(boardDocument, member, requestDto, eventId, scope);
+            if (scope == BoardScope.EVENT_FREE) {
+                EventFreeBoardCreateRequestDto requestDto =
+                        objectMapper.readValue(boardJson, EventFreeBoardCreateRequestDto.class);
+                boardDocument = buildBoardDocumentForCreate(requestDto.getTitle(), requestDto.getContents());
+                board = createAndAssociateForEvent(boardDocument, member, false, eventId, scope, true);
+            } else {
+                BoardCreateRequestDto requestDto = objectMapper.readValue(boardJson, BoardCreateRequestDto.class);
+                boardDocument = buildBoardDocumentForCreate(requestDto);
+                boolean noticeComments =
+                        requestDto.getCommentsEnabled() == null
+                                || Boolean.TRUE.equals(requestDto.getCommentsEnabled());
+                board = createAndAssociateForEvent(
+                        boardDocument,
+                        member,
+                        Boolean.TRUE.equals(requestDto.getPinned()),
+                        eventId,
+                        scope,
+                        noticeComments);
+            }
 
             // 3. S3 업로드 (비동기)
             CompletableFuture<List<String>> uploadFuture =
@@ -218,21 +246,34 @@ public class BoardServiceImpl implements BoardService {
                 .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
 
         validateAuthScope(memberId, board);
+        boardLikeRepository.deleteByBoard_Id(boardId);
 
         final Member boardAuthor = board.getAuthor();
 
         try {
-            BoardUpdateRequestDto requestDto = objectMapper.readValue(boardJson, BoardUpdateRequestDto.class);
-
             BoardDocument boardDocument = boardMongoRepository.findByMysqlId(boardId)
                     .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
 
-            // 1. 기본 데이터 수정
-            board.setTag(requestDto.getTag());
-            boardRepository.save(board);
-
-            boardDocument.setTitle(requestDto.getTitle());
-            boardDocument.setContents(requestDto.getContents());
+            // 1. 기본 데이터 수정 — 자유게시판은 pinned 필드 없음·항상 미고정
+            if (board.getScope() == BoardScope.EVENT_FREE) {
+                EventFreeBoardUpdateRequestDto requestDto =
+                        objectMapper.readValue(boardJson, EventFreeBoardUpdateRequestDto.class);
+                board.setPinned(false);
+                boardRepository.saveAndFlush(board);
+                boardDocument.setTitle(requestDto.getTitle());
+                boardDocument.setContents(requestDto.getContents());
+            } else {
+                BoardUpdateRequestDto requestDto = objectMapper.readValue(boardJson, BoardUpdateRequestDto.class);
+                if (requestDto.getPinned() != null) {
+                    board.setPinned(requestDto.getPinned());
+                }
+                if (board.getScope() == BoardScope.EVENT_NOTICE && requestDto.getCommentsEnabled() != null) {
+                    board.setCommentsEnabled(requestDto.getCommentsEnabled());
+                }
+                boardRepository.saveAndFlush(board);
+                boardDocument.setTitle(requestDto.getTitle());
+                boardDocument.setContents(requestDto.getContents());
+            }
 
             // 2. 미디어 파일 교체 (여러 장)
             CompletableFuture<List<String>> mediaUploadFuture =
@@ -288,11 +329,14 @@ public class BoardServiceImpl implements BoardService {
      * Mongo에 아직 insert 하지 않고 ObjectId만 부여. MySQL board.mongoId와 맞춘 뒤, 업로드 완료 시 1회 save.
      */
     private BoardDocument buildBoardDocumentForCreate(BoardCreateRequestDto dto) {
+        return buildBoardDocumentForCreate(dto.getTitle(), dto.getContents());
+    }
+
+    private BoardDocument buildBoardDocumentForCreate(String title, List<BoardDocument.ContentDto> contents) {
         BoardDocument doc = new BoardDocument();
         doc.setId(new ObjectId().toString());
-        doc.setTitle(dto.getTitle());
-        doc.setDescription(dto.getDescription());
-        doc.setContents(dto.getContents());
+        doc.setTitle(title);
+        doc.setContents(contents);
         return doc;
     }
 
@@ -300,7 +344,8 @@ public class BoardServiceImpl implements BoardService {
         Board board = new Board();
         board.setMongoId(doc.getId());
         board.setAuthor(member);
-        board.setTag(dto.getTag());
+        board.setPinned(Boolean.TRUE.equals(dto.getPinned()));
+        board.setCommentsEnabled(true);
         board.setScope(BoardScope.BOOTH);
 
         boardRepository.save(board); // 먼저 저장해서 ID 확보
@@ -312,11 +357,18 @@ public class BoardServiceImpl implements BoardService {
         return boardRepository.save(board);
     }
 
-    private Board createAndAssociateForEvent(BoardDocument doc, Member member, BoardCreateRequestDto dto, Long eventId, BoardScope scope) {
+    private Board createAndAssociateForEvent(
+            BoardDocument doc,
+            Member member,
+            boolean pinned,
+            Long eventId,
+            BoardScope scope,
+            boolean commentsEnabled) {
         Board board = new Board();
         board.setMongoId(doc.getId());
         board.setAuthor(member);
-        board.setTag(dto.getTag());
+        board.setPinned(pinned);
+        board.setCommentsEnabled(commentsEnabled);
         board.setScope(scope);
 
         boardRepository.save(board);
@@ -335,12 +387,12 @@ public class BoardServiceImpl implements BoardService {
     @Override
     @Transactional(readOnly = true)
     public BoardResponseDto getBoard(Long boardId) {
-        Board board = boardRepository.findById(boardId)
+        Board board = boardRepository.findByIdWithBoothOwnerAndEvent(boardId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
         BoardDocument document = boardMongoRepository.findByMysqlId(boardId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
 
-        return BoardMapper.toResponseDto(board, document);
+        return enrichBoardStats(BoardMapper.toResponseDto(board, document));
     }
 
     /**
@@ -416,6 +468,7 @@ public class BoardServiceImpl implements BoardService {
         List<Long> boardIds = boards.stream().map(Board::getId).toList();
         for (Long bid : boardIds) {
             commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, bid);
+            boardLikeRepository.deleteByBoard_Id(bid);
         }
         Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
         for (Long id : boardIds) {
@@ -492,6 +545,7 @@ public class BoardServiceImpl implements BoardService {
         List<Long> boardIds = boards.stream().map(Board::getId).toList();
         for (Long bid : boardIds) {
             commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, bid);
+            boardLikeRepository.deleteByBoard_Id(bid);
         }
         Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
         for (Long id : boardIds) {
@@ -634,8 +688,9 @@ public class BoardServiceImpl implements BoardService {
                 .map(board -> {
                     BoardDocument document = boardMongoRepository.findByMysqlId(board.getId())
                             .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
-                    return BoardMapper.toResponseDto(board, document);
+                    return enrichBoardStats(BoardMapper.toResponseDto(board, document));
                 })
+                .sorted(boardResponsePinnedThenNewest())
                 .toList();
         return Optional.of(boardDtos);
     }
@@ -643,14 +698,43 @@ public class BoardServiceImpl implements BoardService {
     @Override
     public Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope) {
         List<Board> boards = boardRepository.findByEventIdAndScope(eventId, scope);
+        Comparator<BoardResponseDto> sort =
+                scope == BoardScope.EVENT_FREE
+                        ? Comparator.comparing(BoardResponseDto::getId, Comparator.reverseOrder())
+                        : boardResponsePinnedThenNewest();
         List<BoardResponseDto> boardDtos = boards.stream()
                 .map(board -> {
                     BoardDocument document = boardMongoRepository.findByMysqlId(board.getId())
                             .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
-                    return BoardMapper.toResponseDto(board, document);
+                    return enrichBoardStats(BoardMapper.toResponseDto(board, document));
                 })
+                .sorted(sort)
                 .toList();
         return Optional.of(boardDtos);
+    }
+
+    /** 게시글 카드/상세 노출용 통계값 주입 */
+    private BoardResponseDto enrichBoardStats(BoardResponseDto dto) {
+        if (dto.getId() == null) {
+            return dto;
+        }
+        long cooldownViews = analyticsLogRepository.countDistinctActorsByActionTypeAndTargetKey(
+                AnalyticsActionType.BOARD_VIEW, String.valueOf(dto.getId()));
+        dto.setCooldownViewCount(cooldownViews);
+        dto.setViewCount(cooldownViews);
+        if (dto.getLikeCount() == null) {
+            dto.setLikeCount(0L);
+        }
+        if (dto.getCommentsCount() == null) {
+            dto.setCommentsCount(0);
+        }
+        return dto;
+    }
+
+    /** 고정 글을 항상 위로, 그다음 최신순(id 내림차순) — 자유게시판에는 사용하지 않음 */
+    private static Comparator<BoardResponseDto> boardResponsePinnedThenNewest() {
+        return Comparator.comparing(BoardResponseDto::isPinned).reversed()
+                .thenComparing(BoardResponseDto::getId, Comparator.reverseOrder());
     }
 }
 

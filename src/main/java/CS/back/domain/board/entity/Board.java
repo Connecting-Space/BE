@@ -43,15 +43,20 @@ public class Board extends BaseEntity {
     @JoinColumn(name = "booth_id")
     private Booth booth;
 
-    private String tag;
-
     @Enumerated(EnumType.STRING)
     private BoardScope scope;
 
     @Column(name = "commentsCount")
     private Integer commentsCount = 0;
 
+    @Column(name = "likesCount")
+    private Integer likesCount = 0;
+
     private boolean pinned = false;
+
+    /** 이벤트 공지(EVENT_NOTICE)만 의미 있음 — false면 댓글 비허용. 그 외 스코프는 true 유지 */
+    @Column(name = "comments_enabled", nullable = false)
+    private boolean commentsEnabled = true;
 
     public void increaseCommentsCount() {
         if (this.commentsCount == null) this.commentsCount = 0;
@@ -61,6 +66,17 @@ public class Board extends BaseEntity {
     public void decreaseCommentsCount() {
         if (this.commentsCount != null && this.commentsCount > 0) {
             this.commentsCount--;
+        }
+    }
+
+    public void increaseLikesCount() {
+        if (this.likesCount == null) this.likesCount = 0;
+        this.likesCount++;
+    }
+
+    public void decreaseLikesCount() {
+        if (this.likesCount != null && this.likesCount > 0) {
+            this.likesCount--;
         }
     }
 }

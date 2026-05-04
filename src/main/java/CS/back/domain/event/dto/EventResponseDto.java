@@ -28,6 +28,9 @@ public class EventResponseDto {
 
     private Integer viewCount;
 
+    /** analytics 기반 쿨다운 적용 조회 수(주최 대시보드 「총 방문자 수」와 동일 기준). 목록/상세 응답에 포함 */
+    private Long cooldownViewCount;
+
     private Integer likesCount;
 
     private Integer sharesCount;

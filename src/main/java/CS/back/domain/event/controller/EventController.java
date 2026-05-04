@@ -87,14 +87,20 @@ public class EventController {
             HttpServletRequest request) {
         EventResponseDto event = eventService.getEvent(eventId);
         if (!"dashboard".equalsIgnoreCase(source)) {
-            analyticsLogService.track(
-                    eventId,
-                    null,
-                    memberId,
-                    analyticsLogService.resolveVisitorUuid(null, request),
-                    AnalyticsActionType.EVENT_VIEW,
-                    null,
-                    request);
+            boolean selfView =
+                    memberId != null
+                            && event.getHostId() != null
+                            && event.getHostId().equals(memberId);
+            if (!selfView) {
+                analyticsLogService.track(
+                        eventId,
+                        null,
+                        memberId,
+                        analyticsLogService.resolveVisitorUuid(null, request),
+                        AnalyticsActionType.EVENT_VIEW,
+                        null,
+                        request);
+            }
         }
         return ApiResponse.toResponseEntity(SuccessCode.OK, event);
     }

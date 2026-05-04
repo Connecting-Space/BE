@@ -70,4 +70,17 @@ public class EventBoothSlotAssignmentController {
         eventParticipationService.clearSlotLinkForOrganizer(operatorMemberId, eventId, slotId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, null);
     }
+
+    /**
+     * 부스 연결이 끊긴 슬롯에서 회원 배정·미사용 초대 토큰을 제거하고 BOOTH_OWNER 역할을 해제합니다. 이후 새 초대 링크 발급이 가능합니다.
+     */
+    @PreAuthorize("@auth.isAdmin(#operatorMemberId) or @eventRoleAuth.hasOrganizerRole(#operatorMemberId, #eventId)")
+    @DeleteMapping("/slots/{slotId}/invite-reservation")
+    public ResponseEntity<ApiResponse<Void>> resetSlotInviteReservation(
+            @AuthenticationPrincipal Long operatorMemberId,
+            @PathVariable Long eventId,
+            @PathVariable String slotId) {
+        eventParticipationService.resetSlotInviteReservationForOrganizer(operatorMemberId, eventId, slotId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+    }
 }

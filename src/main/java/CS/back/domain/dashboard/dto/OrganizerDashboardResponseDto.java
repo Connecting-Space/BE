@@ -17,6 +17,19 @@ public class OrganizerDashboardResponseDto {
     private List<CategoryMetricDto> topCategoriesByViews;
     private List<CategoryMetricDto> topCategoriesByInteractions;
 
+    private List<DashboardTrendPointDto> dailyViewTrend;
+    private List<DashboardTrendPointDto> dailyViewTrend30;
+    private List<DashboardTrendPointDto> weeklyViewTrend;
+    private List<DashboardTrendPointDto> dailyInteractionTrend;
+    private List<DashboardTrendPointDto> dailyInteractionTrend30;
+    private List<DashboardTrendPointDto> weeklyInteractionTrend;
+    private Double viewTrendChangePct7d;
+    private Double interactionTrendChangePct7d;
+    private Double viewTrendChangePct30d;
+    private Double interactionTrendChangePct30d;
+    private Double viewTrendChangePct4w;
+    private Double interactionTrendChangePct4w;
+
     @Getter
     @Builder
     public static class BoothMetricDto {
@@ -31,4 +44,5 @@ public class OrganizerDashboardResponseDto {
         private String category;
         private long value;
     }
+
 }

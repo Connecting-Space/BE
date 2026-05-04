@@ -95,11 +95,15 @@ public class SecurityConfig {
                         // -- -- // -- //
                         .requestMatchers(HttpMethod.GET, "/api/comments/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/comments/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/comments/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/comments/**").authenticated()
                         // -- -- // -- //
                         .requestMatchers(HttpMethod.GET, "/api/booth-likes/*/status").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/booth-likes/*/like").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/booth-likes/*/like").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/board-likes/*/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/board-likes/*/like").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/board-likes/*/like").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/event-likes/*/status").permitAll()
                         // -- -- // -- //
                         .requestMatchers(HttpMethod.POST, "/api/analytics/**").permitAll()

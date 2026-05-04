@@ -22,6 +22,10 @@ public class CommentResponseDto {
     @JsonProperty("mine")
     private boolean isMine;
     private boolean isDeleted;
+    /** 내용이 한 번이라도 수정된 경우 */
+    private boolean edited;
+    /** 부스 댓글의 이벤트 맥락(없으면 null) */
+    private Long eventId;
 
     @Getter
     @AllArgsConstructor

@@ -35,15 +35,20 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         o.profileImageUrl,
         b.name,
         b.title,
+        null,
         b.description,
         b.viewCount,
+        null,
         b.likesCount,
         b.visitorsCount,
         b.commentsCount,
         b.titleImage,
+        null,
+        null,
         b.createdAt,
         b.updatedAt,
-        b.category
+        b.category,
+        null
     )
     from Event e
     join e.booths b
@@ -73,4 +78,8 @@ where b.id in :boothIds
         where b.id = :id
     """)
     int updateCommentsCount(@Param("id") Long id, @Param("delta") int delta);
+
+    /** Any linked event id for analytics when the client has no event context (stable choice). */
+    @Query("select min(e.id) from Booth b join b.events e where b.id = :boothId")
+    Optional<Long> findFirstLinkedEventIdByBoothId(@Param("boothId") Long boothId);
 }
