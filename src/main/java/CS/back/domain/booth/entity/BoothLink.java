@@ -27,7 +27,7 @@ public class BoothLink {
     @Column(nullable = false, length = 30)
     private String label;
 
-    @Column(nullable = false, length = 500)
+    @Column(nullable = false, length = 2048)
     private String url;
 
     // 정렬을 위해(선택)

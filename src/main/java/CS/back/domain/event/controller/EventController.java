@@ -12,6 +12,7 @@ import CS.back.global.response.SuccessCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,7 +54,11 @@ public class EventController {
             @RequestPart("eventData") String eventData,
             @RequestPart(value = "titleImage", required = false) List<MultipartFile> titleImageFiles)
             throws JsonProcessingException {
-        EventResponseDto updated = eventService.updateEvent(memberId, eventId, eventData, titleImageFiles).join();
+        List<MultipartFile> files =
+                titleImageFiles == null
+                        ? List.of()
+                        : titleImageFiles.stream().filter(f -> f != null && !f.isEmpty()).collect(Collectors.toList());
+        EventResponseDto updated = eventService.updateEvent(memberId, eventId, eventData, files).join();
         return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
     }
 

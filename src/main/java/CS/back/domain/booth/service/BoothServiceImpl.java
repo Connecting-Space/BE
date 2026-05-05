@@ -39,6 +39,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 @Slf4j
 public class BoothServiceImpl implements BoothService {
+    private static final int MAX_LINK_LABEL_LENGTH = 80;
+    private static final int MAX_LINK_URL_LENGTH = 2048;
 
     private final BoothRepository boothRepository;
     private final EventRepository eventRepository;
@@ -88,6 +91,7 @@ public class BoothServiceImpl implements BoothService {
 
         CreateRequestDto requestDto = objectMapper.readValue(boothData, CreateRequestDto.class);
         validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
+        requestDto.setLinks(normalizeLinksForPersistence(requestDto.getLinks()));
 
         // 누구나 부스 생성 가능 (이벤트 연결은 별도 API에서 처리)
         String pathPrefix = "booth_images/m-" + memberId;
@@ -116,6 +120,7 @@ public class BoothServiceImpl implements BoothService {
 
         UpdateRequestDto requestDto = objectMapper.readValue(boothData, UpdateRequestDto.class);
         validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
+        requestDto.setLinks(normalizeLinksForPersistence(requestDto.getLinks()));
 
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
@@ -458,5 +463,29 @@ public class BoothServiceImpl implements BoothService {
         if (consentVersion == null || consentVersion.trim().isEmpty()) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "동의 버전 정보가 필요합니다.");
         }
+    }
+
+    private List<LinkDto> normalizeLinksForPersistence(List<LinkDto> links) {
+        if (links == null) {
+            return null;
+        }
+        return links.stream()
+                .filter(dto -> dto != null)
+                .map(dto -> {
+                    String label = dto.getLabel() != null ? dto.getLabel().trim() : "";
+                    String url = dto.getUrl() != null ? dto.getUrl().trim() : "";
+                    if (label.isEmpty() || url.isEmpty()) {
+                        return null;
+                    }
+                    if (label.length() > MAX_LINK_LABEL_LENGTH) {
+                        throw new ApiException(ErrorCode.BAD_REQUEST, "링크 라벨은 80자 이하로 입력해주세요.");
+                    }
+                    if (url.length() > MAX_LINK_URL_LENGTH) {
+                        throw new ApiException(ErrorCode.BAD_REQUEST, "링크 URL은 2048자 이하로 입력해주세요.");
+                    }
+                    return new LinkDto(label, url);
+                })
+                .filter(dto -> dto != null)
+                .collect(Collectors.toList());
     }
 }

@@ -123,16 +123,6 @@ public class EventServiceImpl implements EventService {
 
             event.setTitleImage(uploadedUrls.isEmpty() ? null : uploadedUrls.get(0));
             event.setImageUrls(uploadedUrls);
-
-        } else {
-            List<String> oldUrls = event.getImageUrls();
-            if (oldUrls != null) {
-                for (String oldUrl : oldUrls) {
-                    if (oldUrl != null && !oldUrl.isEmpty()) s3AsyncService.deleteFile(oldUrl);
-                }
-            }
-            event.setTitleImage(null);
-            event.setImageUrls(new java.util.ArrayList<>());
         }
 
         Event updated = eventRepository.save(event);
