@@ -93,8 +93,9 @@ public class BoothController {
                             && booth.getOwnerId() != null
                             && booth.getOwnerId().equals(memberId);
             if (!selfView) {
+                Long linkedEventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
                 analyticsLogService.track(
-                        null,
+                        linkedEventId,
                         boothId,
                         memberId,
                         analyticsLogService.resolveVisitorUuid(null, request),

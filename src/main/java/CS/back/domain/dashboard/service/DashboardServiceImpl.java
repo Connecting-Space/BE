@@ -40,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DashboardServiceImpl implements DashboardService {
     private static final DateTimeFormatter DAY_LABEL_FORMATTER = DateTimeFormatter.ofPattern("MM/dd");
+    private static final long VISITOR_SESSION_TIMEOUT_MINUTES = 30L;
 
     private static final List<AnalyticsActionType> VIEW_ACTIONS =
             List.of(AnalyticsActionType.EVENT_VIEW, AnalyticsActionType.BOOTH_VIEW);
@@ -73,7 +74,7 @@ public class DashboardServiceImpl implements DashboardService {
         if (!eventRepository.existsById(eventId)) {
             return 0L;
         }
-        return countEventCooldownViews(eventId);
+        return countEventSessionViews(eventId);
     }
 
     @Override
@@ -81,7 +82,7 @@ public class DashboardServiceImpl implements DashboardService {
         if (!boothRepository.existsById(boothId)) {
             return 0L;
         }
-        return countBoothCooldownViews(boothId);
+        return countBoothSessionViews(boothId);
     }
 
     @Override
@@ -92,7 +93,7 @@ public class DashboardServiceImpl implements DashboardService {
 
         long totalParticipantUsers =
                 analyticsLogRepository.countDistinctActorsByEventAndActionTypes(eventId, VIEW_ACTIONS_WITH_NOTICE);
-        long cooldownTotalVisitors = countEventCooldownViews(eventId);
+        long cooldownTotalVisitors = countEventSessionViews(eventId);
         long totalInteractions =
                 analyticsLogRepository.countByEventAndActionTypes(eventId, EVENT_INTERACTION_ACTIONS);
 
@@ -216,7 +217,7 @@ public class DashboardServiceImpl implements DashboardService {
         }
         long uniqueViewUsers = analyticsLogRepository.countDistinctActorsByBoothAndActionType(
                 boothId, AnalyticsActionType.BOOTH_VIEW);
-        long cooldownTotalViewUsers = countBoothCooldownViews(boothId);
+        long cooldownTotalViewUsers = countBoothSessionViews(boothId);
         long totalViews = analyticsLogRepository.countByBoothAndActionTypes(
                 boothId, List.of(AnalyticsActionType.BOOTH_VIEW));
         long totalInteractions = analyticsLogRepository.countByBoothAndActionTypes(boothId, BOOTH_INTERACTION_ACTIONS);
@@ -399,19 +400,47 @@ public class DashboardServiceImpl implements DashboardService {
         return java.util.stream.Stream.concat(first.stream(), second.stream()).distinct().toList();
     }
 
-    private long countEventCooldownViews(Long eventId) {
+    private long countEventSessionViews(Long eventId) {
         List<CS.back.domain.analytics.entity.AnalyticsLog> logs =
                 analyticsLogRepository.findViewLogsByEventAndActionTypesOrderByCreatedAt(eventId, VIEW_ACTIONS_WITH_NOTICE);
-        return countCooldown(logs);
+        return countVisitorSessions(logs);
     }
 
-    private long countBoothCooldownViews(Long boothId) {
+    private long countBoothSessionViews(Long boothId) {
         List<CS.back.domain.analytics.entity.AnalyticsLog> logs =
                 analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
                         boothId, AnalyticsActionType.BOOTH_VIEW);
-        return countCooldown(logs);
+        return countVisitorSessions(logs);
     }
 
+    /**
+     * 동일 actor의 마지막 활동 기준으로 세션 타임아웃(30분)을 넘기면 새 방문으로 집계한다.
+     * 이벤트/부스/게시글 내부 이동은 같은 세션 내에서는 1회로 유지된다.
+     */
+    private long countVisitorSessions(List<CS.back.domain.analytics.entity.AnalyticsLog> logs) {
+        Map<String, LocalDateTime> lastAccepted = new HashMap<>();
+        long count = 0L;
+        for (CS.back.domain.analytics.entity.AnalyticsLog log : logs) {
+            if (log.getCreatedAt() == null || log.getActorKey() == null || log.getActorKey().isBlank()) {
+                continue;
+            }
+            String actorKey = log.getActorKey();
+            LocalDateTime prev = lastAccepted.get(actorKey);
+            if (prev == null
+                    || Duration.between(prev, log.getCreatedAt()).toMinutes() >= VISITOR_SESSION_TIMEOUT_MINUTES) {
+                count++;
+                lastAccepted.put(actorKey, log.getCreatedAt());
+                continue;
+            }
+            lastAccepted.put(actorKey, log.getCreatedAt());
+        }
+        return count;
+    }
+
+    /**
+     * 기존 액션+타깃 기반 쿨다운 집계(링크 클릭 등 행동 지표용).
+     * 방문자 수는 countVisitorSessions를 사용한다.
+     */
     private long countCooldown(List<CS.back.domain.analytics.entity.AnalyticsLog> logs) {
         Map<String, LocalDateTime> lastAccepted = new HashMap<>();
         long count = 0L;
@@ -429,7 +458,9 @@ public class DashboardServiceImpl implements DashboardService {
             if (prev == null || Duration.between(prev, log.getCreatedAt()).toMinutes() >= cooldownMinutes) {
                 count++;
                 lastAccepted.put(key, log.getCreatedAt());
+                continue;
             }
+            lastAccepted.put(key, log.getCreatedAt());
         }
         return count;
     }
