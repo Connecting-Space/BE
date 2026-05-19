@@ -42,9 +42,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -408,8 +410,12 @@ public class BoardServiceImpl implements BoardService {
 
         validateAuthScope(memberId, board);
 
+        // FK 안전 삭제: board 제거 전에 자식 데이터(댓글/좋아요)를 먼저 정리
+        commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, boardId);
+        boardLikeRepository.deleteByBoard_Id(boardId);
+
         // S3 키를 안전하게 조회해서 final로 할당
-        final List<String> fileKeys = safeListFilesInFolder(boardId);
+        final List<String> fileKeys = safeListBoardMediaKeys(boardId);
 
         // 부모에서 관계 제거: 보드는 하나의 부모만 가진다고 가정
         Booth booth = board.getBooth();
@@ -444,6 +450,9 @@ public class BoardServiceImpl implements BoardService {
                     // 안전장치: orphanRemoval 미설정 등으로 남아있다면 폴백 삭제
                     try {
                         if (boardRepository.existsById(boardId)) {
+                            // 커밋 타이밍 레이스/폴백 경로에서도 FK 충돌 방지
+                            commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, boardId);
+                            boardLikeRepository.deleteByBoard_Id(boardId);
                             boardRepository.deleteById(boardId);
                         }
                     } catch (Exception e) {
@@ -472,7 +481,7 @@ public class BoardServiceImpl implements BoardService {
         }
         Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
         for (Long id : boardIds) {
-            s3KeysByBoardId.put(id, safeListFilesInFolder(id));
+            s3KeysByBoardId.put(id, safeListBoardMediaKeys(id));
         }
 
         Event event =
@@ -549,7 +558,7 @@ public class BoardServiceImpl implements BoardService {
         }
         Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
         for (Long id : boardIds) {
-            s3KeysByBoardId.put(id, safeListFilesInFolder(id));
+            s3KeysByBoardId.put(id, safeListBoardMediaKeys(id));
         }
 
         Booth booth = boothRepository.findById(boothId).orElse(null);
@@ -645,9 +654,20 @@ public class BoardServiceImpl implements BoardService {
         }
     }
 
-    private List<String> safeListFilesInFolder(Long boardId) {
+    private List<String> safeListBoardMediaKeys(Long boardId) {
+        Set<String> keys = new LinkedHashSet<>();
+        String[] prefixes = new String[] {
+                "board_images/" + boardId + "/",
+                "board_contents/" + boardId + "/"
+        };
+        for (String prefix : prefixes) {
+            keys.addAll(safeListFilesByPrefix(prefix));
+        }
+        return new ArrayList<>(keys);
+    }
+
+    private List<String> safeListFilesByPrefix(String folderPath) {
         try {
-            String folderPath = "board_images/" + boardId + "/";
             List<String> keys = s3AsyncService.listFilesInFolder(folderPath);
             return keys != null ? keys : Collections.emptyList();
         } catch (Exception e) {

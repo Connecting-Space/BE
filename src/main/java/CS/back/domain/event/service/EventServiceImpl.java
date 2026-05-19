@@ -26,13 +26,19 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -40,6 +46,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 @Slf4j
 public class EventServiceImpl implements EventService {
+    private static final Pattern S3_URL_PATTERN =
+            Pattern.compile("https://[^\\s\"'<>]+\\.amazonaws\\.com/[^\\s\"'<>]+");
 
     private final EventRepository eventRepository;
     private final EventRoleRepository eventRoleRepository;
@@ -136,14 +144,41 @@ public class EventServiceImpl implements EventService {
             throw new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId);
         }
 
-        eventRepository.findById(eventId)
+        Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+        final Set<String> eventMediaUrls = new LinkedHashSet<>();
+        if (event.getTitleImage() != null && !event.getTitleImage().isBlank()) {
+            eventMediaUrls.add(event.getTitleImage().trim());
+        }
+        if (event.getImageUrls() != null) {
+            for (String u : event.getImageUrls()) {
+                if (u != null && !u.isBlank()) eventMediaUrls.add(u.trim());
+            }
+        }
+        eventMediaUrls.addAll(extractS3Urls(event.getDescription()));
 
         eventCascadeDeleteService.deleteAllDependentRows(eventId);
 
-        Event event = eventRepository.findById(eventId)
+        event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
         eventRepository.delete(event);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            for (String url : eventMediaUrls) {
+                                s3AsyncService.deleteFile(url);
+                            }
+                        }
+                    });
+        } else {
+            log.warn("deleteEvent: 트랜잭션 동기화 없음 — 이벤트 S3 정리를 즉시 실행합니다 eventId={}", eventId);
+            for (String url : eventMediaUrls) {
+                s3AsyncService.deleteFile(url);
+            }
+        }
     }
 
     @Override
@@ -229,6 +264,19 @@ public class EventServiceImpl implements EventService {
             dto.setCooldownViewCount(dashboardService.countCooldownAppliedBoothViews(dto.getId()));
         }
         return dtos;
+    }
+
+    private List<String> extractS3Urls(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        Matcher matcher = S3_URL_PATTERN.matcher(raw);
+        Set<String> urls = new LinkedHashSet<>();
+        while (matcher.find()) {
+            String hit = matcher.group();
+            if (hit != null && !hit.isBlank()) {
+                urls.add(hit.trim());
+            }
+        }
+        return new ArrayList<>(urls);
     }
 
 }

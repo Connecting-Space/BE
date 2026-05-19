@@ -37,11 +37,15 @@ import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,6 +59,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class BoothServiceImpl implements BoothService {
     private static final int MAX_LINK_LABEL_LENGTH = 80;
     private static final int MAX_LINK_URL_LENGTH = 2048;
+    private static final Pattern S3_URL_PATTERN =
+            Pattern.compile("https://[^\\s\"'<>]+\\.amazonaws\\.com/[^\\s\"'<>]+");
 
     private final BoothRepository boothRepository;
     private final EventRepository eventRepository;
@@ -239,6 +245,7 @@ public class BoothServiceImpl implements BoothService {
         final String titleImageForS3 = booth.getTitleImage();
         final List<String> galleryUrlsForS3 =
                 booth.getImageUrls() != null ? new ArrayList<>(booth.getImageUrls()) : new ArrayList<>();
+        final List<String> inlineMediaUrlsForS3 = extractS3Urls(booth.getDescription());
 
         List<Evaluation> evaluations =
                 evaluationRepository.findByTargetTypeAndTargetId(EvaluationTargetType.BOOTH, boothId);
@@ -258,10 +265,13 @@ public class BoothServiceImpl implements BoothService {
 
         boardService.deleteAllBoardsForBooth(boothId);
 
+        Set<String> mediaUrlsForS3 = new LinkedHashSet<>();
         if (titleImageForS3 != null && !titleImageForS3.isEmpty()) {
-            s3AsyncService.deleteFile(titleImageForS3);
+            mediaUrlsForS3.add(titleImageForS3);
         }
-        for (String url : galleryUrlsForS3) {
+        mediaUrlsForS3.addAll(galleryUrlsForS3);
+        mediaUrlsForS3.addAll(inlineMediaUrlsForS3);
+        for (String url : mediaUrlsForS3) {
             if (url != null && !url.isEmpty()) {
                 s3AsyncService.deleteFile(url);
             }
@@ -487,5 +497,18 @@ public class BoothServiceImpl implements BoothService {
                 })
                 .filter(dto -> dto != null)
                 .collect(Collectors.toList());
+    }
+
+    private List<String> extractS3Urls(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        Matcher matcher = S3_URL_PATTERN.matcher(raw);
+        Set<String> urls = new LinkedHashSet<>();
+        while (matcher.find()) {
+            String hit = matcher.group();
+            if (hit != null && !hit.isBlank()) {
+                urls.add(hit.trim());
+            }
+        }
+        return new ArrayList<>(urls);
     }
 }
