@@ -259,7 +259,8 @@ public class BoothServiceImpl implements BoothService {
             evaluationAssignmentRepository.deleteAll(assignments);
         }
 
-        commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOOTH, boothId);
+        commentRepository.deleteRepliesByTargetTypeAndTargetId(TargetType.BOOTH, boothId);
+        commentRepository.deleteRootsByTargetTypeAndTargetId(TargetType.BOOTH, boothId);
 
         boothLikeRepository.deleteByBooth_Id(boothId);
 

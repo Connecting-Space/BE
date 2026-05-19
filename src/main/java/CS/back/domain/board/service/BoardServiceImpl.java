@@ -415,7 +415,7 @@ public class BoardServiceImpl implements BoardService {
         validateAuthScope(memberId, board);
 
         // FK 안전 삭제: board 제거 전에 자식 데이터(댓글/좋아요)를 먼저 정리
-        commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, boardId);
+        deleteCommentsByTargetSafely(TargetType.BOARD, boardId);
         boardLikeRepository.deleteByBoard_Id(boardId);
 
         // S3 키를 안전하게 조회해서 final로 할당
@@ -447,7 +447,7 @@ public class BoardServiceImpl implements BoardService {
                     try {
                         if (boardRepository.existsById(boardId)) {
                             // 커밋 타이밍 레이스/폴백 경로에서도 FK 충돌 방지
-                            commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, boardId);
+                            deleteCommentsByTargetSafely(TargetType.BOARD, boardId);
                             boardLikeRepository.deleteByBoard_Id(boardId);
                             boardRepository.deleteById(boardId);
                         }
@@ -472,7 +472,7 @@ public class BoardServiceImpl implements BoardService {
 
         List<Long> boardIds = boards.stream().map(Board::getId).toList();
         for (Long bid : boardIds) {
-            commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, bid);
+            deleteCommentsByTargetSafely(TargetType.BOARD, bid);
             boardLikeRepository.deleteByBoard_Id(bid);
         }
         Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
@@ -540,7 +540,7 @@ public class BoardServiceImpl implements BoardService {
 
         List<Long> boardIds = boards.stream().map(Board::getId).toList();
         for (Long bid : boardIds) {
-            commentRepository.deleteByTargetTypeAndTargetId(TargetType.BOARD, bid);
+            deleteCommentsByTargetSafely(TargetType.BOARD, bid);
             boardLikeRepository.deleteByBoard_Id(bid);
         }
         Map<Long, List<String>> s3KeysByBoardId = new LinkedHashMap<>();
@@ -631,6 +631,11 @@ public class BoardServiceImpl implements BoardService {
                 throw new ApiException(ErrorCode.FORBIDDEN);
             }
         }
+    }
+
+    private void deleteCommentsByTargetSafely(TargetType targetType, Long targetId) {
+        commentRepository.deleteRepliesByTargetTypeAndTargetId(targetType, targetId);
+        commentRepository.deleteRootsByTargetTypeAndTargetId(targetType, targetId);
     }
 
     private List<String> safeListBoardMediaKeys(Long boardId) {
