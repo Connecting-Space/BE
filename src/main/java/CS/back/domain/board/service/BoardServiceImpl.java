@@ -421,16 +421,8 @@ public class BoardServiceImpl implements BoardService {
         // S3 키를 안전하게 조회해서 final로 할당
         final List<String> fileKeys = safeListBoardMediaKeys(boardId);
 
-        // 부모에서 관계 제거: 보드는 하나의 부모만 가진다고 가정
-        Booth booth = board.getBooth();
-        if (booth != null) {
-            booth.removeBoard(board);
-        } else {
-            Event event = board.getEvent();
-            if (event != null) {
-                event.removeBoard(board);
-            }
-        }
+        // FK 자식 정리 후 보드 본문을 직접 삭제 (clearAutomatically 이후 LAZY 프록시 접근 회피)
+        boardRepository.deleteById(boardId);
 
         // 트랜잭션 커밋 후 외부 정리 실행
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -488,17 +480,8 @@ public class BoardServiceImpl implements BoardService {
             s3KeysByBoardId.put(id, safeListBoardMediaKeys(id));
         }
 
-        Event event =
-                eventRepository.findById(eventId).orElse(null);
-        if (event != null) {
-            List<Board> snapshot = new ArrayList<>(boards);
-            for (Board board : snapshot) {
-                event.removeBoard(board);
-            }
-            eventRepository.save(event);
-        } else {
-            boardRepository.deleteAll(boards);
-        }
+        // 이벤트 컬렉션 LAZY/동등성 영향 없이 보드 본문을 직접 삭제
+        boardRepository.deleteAllById(boardIds);
 
         Runnable cleanupBoardExternals =
                 () -> {
@@ -565,16 +548,8 @@ public class BoardServiceImpl implements BoardService {
             s3KeysByBoardId.put(id, safeListBoardMediaKeys(id));
         }
 
-        Booth booth = boothRepository.findById(boothId).orElse(null);
-        if (booth != null) {
-            List<Board> snapshot = new ArrayList<>(boards);
-            for (Board board : snapshot) {
-                booth.removeBoard(board);
-            }
-            boothRepository.save(booth);
-        } else {
-            boardRepository.deleteAll(boards);
-        }
+        // 부스 컬렉션 LAZY/동등성 영향 없이 보드 본문을 직접 삭제
+        boardRepository.deleteAllById(boardIds);
 
         Runnable cleanupBoardExternals =
                 () -> {
