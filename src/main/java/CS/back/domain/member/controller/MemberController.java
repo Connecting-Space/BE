@@ -55,15 +55,6 @@ public class MemberController {
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, responseDto);
     }
 
-    @PostMapping(value = "/admin/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<MemberSignUpResponseDto>> adminSignUp(
-            @RequestPart("data") @Valid MemberSignUpRequestDto requestDto,
-            @RequestPart(value = "profileImage", required = false) MultipartFile profileImage
-    ) {
-        MemberSignUpResponseDto responseDto = memberService.adminSignUp(requestDto, profileImage);
-        return ApiResponse.toResponseEntity(SuccessCode.CREATED, responseDto);
-    }
-
     @GetMapping("/check-email")
     public ApiResponse<EmailCheckResponseDto> checkEmail(@RequestParam String email) {
 

@@ -250,7 +250,11 @@ public class BoardServiceImpl implements BoardService {
         validateAuthScope(memberId, board);
         boardLikeRepository.deleteByBoard_Id(boardId);
 
-        final Member boardAuthor = board.getAuthor();
+        // 비동기 콜백에서 LAZY proxy(board.getAuthor())를 직접 참조하면 세션 종료 후
+        // LazyInitializationException 이 발생할 수 있으므로, 작성자 엔티티를 즉시 로드해 둔다.
+        final Long boardAuthorId = board.getAuthor().getId();
+        final Member boardAuthor = memberRepository.findById(boardAuthorId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
         try {
             BoardDocument boardDocument = boardMongoRepository.findByMysqlId(boardId)

@@ -1,5 +1,7 @@
 HELP.md
 .gradle
+.gradle-home/
+.gradle-user-home/
 .env
 build/
 !gradle/wrapper/gradle-wrapper.jar
