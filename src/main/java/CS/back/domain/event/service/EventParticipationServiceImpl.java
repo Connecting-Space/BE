@@ -270,7 +270,7 @@ public class EventParticipationServiceImpl implements EventParticipationService 
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
 
-        if (booth.getOwner() == null || !booth.getOwner().getId().equals(memberId)) {
+        if (!boothService.isBoothOwner(memberId, boothId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "본인 소유의 부스만 연결할 수 있습니다.");
         }
 
@@ -314,9 +314,24 @@ public class EventParticipationServiceImpl implements EventParticipationService 
         }
 
         EventBoothSlotAssignment assignment =
-                boothSlotAssignmentRepository
-                        .findByEvent_IdAndSlotId(eventId, trimmed)
-                        .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST, "해당 슬롯 배정을 찾을 수 없습니다."));
+                boothSlotAssignmentRepository.findByEvent_IdAndSlotId(eventId, trimmed).orElse(null);
+        if (assignment == null) {
+            Member boothOwner = booth.getOwner();
+            if (boothOwner == null || boothOwner.getId() == null) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "부스 소유자 정보가 없어 슬롯 배정을 생성할 수 없습니다.");
+            }
+            EventBoothSlotAssignment ownerAssignment =
+                    boothSlotAssignmentRepository.findByEvent_IdAndMember_Id(eventId, boothOwner.getId()).orElse(null);
+            if (ownerAssignment != null && !trimmed.equals(ownerAssignment.getSlotId())) {
+                throw new ApiException(
+                        ErrorCode.BAD_REQUEST,
+                        "현재 부스 소유자는 이미 다른 슬롯에 배정되어 있습니다. 기존 배정을 해제하거나 소유권 이전 후 다시 시도해 주세요.");
+            }
+            assignment = ownerAssignment != null ? ownerAssignment : new EventBoothSlotAssignment();
+            assignment.setEvent(event);
+            assignment.setSlotId(trimmed);
+            assignment.setMember(boothOwner);
+        }
         assignment.setLinkedBooth(booth);
         boothSlotAssignmentRepository.save(assignment);
 

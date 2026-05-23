@@ -10,6 +10,8 @@ public interface BoothSlotInviteService {
 
     BoothSlotInviteMintResponseDto mint(Long operatorMemberId, Long eventId, BoothSlotInviteMintRequestDto dto);
 
+    void revoke(Long operatorMemberId, Long eventId, String rawToken);
+
     BoothSlotInvitePreviewDto preview(String rawToken);
 
     LinkBoothToSlotResponseDto claim(Long memberId, BoothSlotInviteClaimRequestDto dto);

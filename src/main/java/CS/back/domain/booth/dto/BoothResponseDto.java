@@ -1,6 +1,7 @@
 package CS.back.domain.booth.dto;
 
 import CS.back.domain.event.dto.EventSummaryDto;
+import CS.back.domain.booth.entity.BoothClaimStatus;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -40,4 +41,5 @@ public class BoothResponseDto {
     private LocalDateTime updatedAt;
     private String category;
     private Set<EventSummaryDto> events;
+    private BoothClaimStatus claimStatus;
 }

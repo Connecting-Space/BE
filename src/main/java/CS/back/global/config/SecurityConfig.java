@@ -69,6 +69,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/events/*/booth-slot-assignments/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/*/booth-slot-assignments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/booth-slot-invites/preview").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/booth-claim-invites/preview").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/booth-co-owner-invites/preview").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/events/**").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/events/**").authenticated()

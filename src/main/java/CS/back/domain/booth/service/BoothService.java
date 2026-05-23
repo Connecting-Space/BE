@@ -1,6 +1,7 @@
 package CS.back.domain.booth.service;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.BoothOwnerMemberDto;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,8 @@ public interface BoothService {
 
     CompletableFuture<BoothResponseDto> createBooth(Long memberId, String boothData, List<MultipartFile> titleImageFiles)
             throws JsonProcessingException;
+    CompletableFuture<BoothResponseDto> createBoothForEventTemplate(
+            Long memberId, Long eventId, String boothData, List<MultipartFile> titleImageFiles) throws JsonProcessingException;
     CompletableFuture<BoothResponseDto> updateBooth(Long memberId, Long boothId, String eventData, List<MultipartFile> titleImageFiles)
             throws JsonProcessingException;
     void deleteBooth(Long memberId, Long boothId);
@@ -26,4 +29,10 @@ public interface BoothService {
     Optional<Long> findFirstLinkedEventId(Long boothId);
 
     String uploadInlineImage(Long memberId, MultipartFile file);
+
+    List<BoothOwnerMemberDto> listCoOwners(Long boothId);
+
+    void addCoOwner(Long requesterMemberId, Long boothId, Long targetMemberId);
+
+    void removeCoOwner(Long requesterMemberId, Long boothId, Long targetMemberId);
 }

@@ -7,6 +7,7 @@ import CS.back.domain.booth.dto.CreateRequestDto;
 import CS.back.domain.booth.entity.BoothLink;
 import CS.back.domain.event.dto.EventSummaryDto;
 import CS.back.domain.member.entity.Member;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -50,6 +51,7 @@ public class BoothMapper {
         List<LinkDto> links = booth.getLinks().stream()
                 .map(l -> new LinkDto(l.getLabel(), l.getUrl()))
                 .toList();
+        List<String> imageUrls = new ArrayList<>(booth.getImageUrls());
 
         Member owner = booth.getOwner();
         return BoothResponseDto.builder()
@@ -65,10 +67,11 @@ public class BoothMapper {
                 .visitorsCount(booth.getVisitorsCount())
                 .commentsCount(booth.getCommentsCount())
                 .titleImage(booth.getTitleImage())
-                .imageUrls(booth.getImageUrls())
+                .imageUrls(imageUrls)
                 .category(booth.getCategory())
                 .links(links)
                 .events(eventSummaries)
+                .claimStatus(booth.getClaimStatus())
                 .createdAt(booth.getCreatedAt())
                 .updatedAt(booth.getUpdatedAt())
                 .build();

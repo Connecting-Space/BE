@@ -5,6 +5,7 @@ import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.BoothOwnerMemberDto;
 import CS.back.domain.booth.service.BoothService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
@@ -43,6 +44,21 @@ public class BoothController {
             throws JsonProcessingException {
         List<MultipartFile> files = titleImageFiles == null ? List.of() : Arrays.stream(titleImageFiles).filter(f -> f != null && !f.isEmpty()).collect(Collectors.toList());
         BoothResponseDto booth = boothService.createBooth(memberId, boothData, files).join();
+        return ApiResponse.toResponseEntity(SuccessCode.CREATED, booth);
+    }
+
+    @PostMapping(value = "/events/{eventId}/precreate", consumes = MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<BoothResponseDto>> createBoothForEventTemplate(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long eventId,
+            @RequestPart("boothData") String boothData,
+            @RequestPart(value = "titleImage", required = false) MultipartFile[] titleImageFiles)
+            throws JsonProcessingException {
+        List<MultipartFile> files =
+                titleImageFiles == null
+                        ? List.of()
+                        : Arrays.stream(titleImageFiles).filter(f -> f != null && !f.isEmpty()).collect(Collectors.toList());
+        BoothResponseDto booth = boothService.createBoothForEventTemplate(memberId, eventId, boothData, files).join();
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, booth);
     }
 
@@ -88,10 +104,7 @@ public class BoothController {
             HttpServletRequest request) {
         BoothResponseDto booth = boothService.getBooth(memberId, boothId);
         if (!"dashboard".equalsIgnoreCase(source)) {
-            boolean selfView =
-                    memberId != null
-                            && booth.getOwnerId() != null
-                            && booth.getOwnerId().equals(memberId);
+            boolean selfView = memberId != null && boothService.isBoothOwner(memberId, boothId);
             if (!selfView) {
                 Long linkedEventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
                 analyticsLogService.track(
@@ -133,5 +146,28 @@ public class BoothController {
             @RequestPart("file") MultipartFile file) {
         String url = boothService.uploadInlineImage(memberId, file);
         return ApiResponse.toResponseEntity(SuccessCode.OK, url);
+    }
+
+    @GetMapping("/{boothId}/co-owners")
+    public ResponseEntity<ApiResponse<List<BoothOwnerMemberDto>>> listCoOwners(@PathVariable Long boothId) {
+        return ApiResponse.toResponseEntity(SuccessCode.OK, boothService.listCoOwners(boothId));
+    }
+
+    @PostMapping("/{boothId}/co-owners/{targetMemberId}")
+    public ResponseEntity<ApiResponse<Void>> addCoOwner(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @PathVariable Long targetMemberId) {
+        boothService.addCoOwner(memberId, boothId, targetMemberId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+    }
+
+    @DeleteMapping("/{boothId}/co-owners/{targetMemberId}")
+    public ResponseEntity<ApiResponse<Void>> removeCoOwner(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long boothId,
+            @PathVariable Long targetMemberId) {
+        boothService.removeCoOwner(memberId, boothId, targetMemberId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, null);
     }
 }

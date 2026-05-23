@@ -2,11 +2,16 @@ package CS.back.domain.booth.service;
 
 import CS.back.domain.board.service.BoardService;
 import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.BoothOwnerMemberDto;
 import CS.back.domain.booth.dto.LinkDto;
 import CS.back.domain.booth.dto.UpdateRequestDto;
 import CS.back.domain.booth.entity.Booth;
+import CS.back.domain.booth.entity.BoothClaimStatus;
 import CS.back.domain.booth.entity.BoothLink;
+import CS.back.domain.booth.entity.BoothOwnerMember;
+import CS.back.domain.booth.entity.BoothOwnerRoleType;
 import CS.back.domain.booth.mapper.BoothMapper;
+import CS.back.domain.booth.repository.BoothOwnerMemberRepository;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.boothLike.repository.BoothLikeRepository;
 import CS.back.domain.consent.entity.ContentConsentActionType;
@@ -63,6 +68,7 @@ public class BoothServiceImpl implements BoothService {
             Pattern.compile("https://[^\\s\"'<>]+\\.amazonaws\\.com/[^\\s\"'<>]+");
 
     private final BoothRepository boothRepository;
+    private final BoothOwnerMemberRepository boothOwnerMemberRepository;
     private final EventRepository eventRepository;
     private final MemberRepository memberRepository;
     private final EventRoleService eventRoleService;
@@ -104,6 +110,7 @@ public class BoothServiceImpl implements BoothService {
         String defaultImageUrl = "";
         List<String> uploadedUrls = s3UploadUtil.uploadAsync(boothImages, pathPrefix, defaultImageUrl).join();
         Booth booth = BoothMapper.toEntity(member, requestDto, uploadedUrls.isEmpty() ? "" : uploadedUrls.get(0));
+        booth.setClaimStatus(BoothClaimStatus.CLAIMED);
         booth.setImageUrls(uploadedUrls);
         boothRepository.save(booth);
         contentConsentHistoryService.record(
@@ -113,6 +120,42 @@ public class BoothServiceImpl implements BoothService {
                 null,
                 booth.getId(),
                 null);
+        return CompletableFuture.completedFuture(attachCooldownViewCount(BoothMapper.toResponseDto(booth)));
+    }
+
+    @Override
+    @Transactional
+    public CompletableFuture<BoothResponseDto> createBoothForEventTemplate(
+            Long memberId, Long eventId, String boothData, List<MultipartFile> boothImages) throws JsonProcessingException {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND, "Member not found with id: " + memberId));
+        boolean isAdmin = member.getRole() != null && member.getRole().name().equals("ADMIN");
+        if (!isAdmin && !eventRoleService.hasOrganizerRole(memberId, eventId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "주최자만 이벤트 사전 부스를 생성할 수 있습니다.");
+        }
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+
+        CreateRequestDto requestDto = objectMapper.readValue(boothData, CreateRequestDto.class);
+        validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
+        requestDto.setLinks(normalizeLinksForPersistence(requestDto.getLinks()));
+
+        String pathPrefix = "booth_images/m-" + memberId;
+        List<String> uploadedUrls = s3UploadUtil.uploadAsync(boothImages, pathPrefix, "").join();
+        Booth booth = BoothMapper.toEntity(member, requestDto, uploadedUrls.isEmpty() ? "" : uploadedUrls.get(0));
+        booth.setClaimStatus(BoothClaimStatus.UNCLAIMED);
+        booth.setImageUrls(uploadedUrls);
+        booth.addEvent(event);
+        boothRepository.save(booth);
+
+        contentConsentHistoryService.record(
+                member,
+                ContentConsentActionType.BOOTH_CREATE,
+                requestDto.getConsentVersion().trim(),
+                eventId,
+                booth.getId(),
+                null);
+
         return CompletableFuture.completedFuture(attachCooldownViewCount(BoothMapper.toResponseDto(booth)));
     }
 
@@ -130,6 +173,9 @@ public class BoothServiceImpl implements BoothService {
 
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
+        if (!isBoothManager(memberId, booth)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "Not authorized to update this booth");
+        }
 
         if (requestDto.getName() != null) booth.setName(requestDto.getName());
         if (requestDto.getTitle() != null) booth.setTitle(requestDto.getTitle());
@@ -209,7 +255,7 @@ public class BoothServiceImpl implements BoothService {
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
 
-        if(!booth.getOwner().getId().equals(memberId)){
+        if (!isPrimaryOwner(memberId, booth)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "Not authorized to delete this booth");
         }
 
@@ -263,6 +309,7 @@ public class BoothServiceImpl implements BoothService {
         commentRepository.deleteRootsByTargetTypeAndTargetId(TargetType.BOOTH, boothId);
 
         boothLikeRepository.deleteByBooth_Id(boothId);
+        boothOwnerMemberRepository.deleteAllByBoothId(boothId);
 
         boardService.deleteAllBoardsForBooth(boothId);
 
@@ -283,8 +330,17 @@ public class BoothServiceImpl implements BoothService {
 
     @Override
     public List<BoothResponseDto> getByMemberId(Long memberId){
-
-        List<Booth> booths = boothRepository.findAllByOwnerIdWithOwner(memberId);
+        List<Booth> booths = new ArrayList<>(boothRepository.findAllByOwnerIdWithOwner(memberId));
+        List<Long> coOwnedBoothIds = boothOwnerMemberRepository.findBoothIdsByMemberId(memberId);
+        if (!coOwnedBoothIds.isEmpty()) {
+            List<Booth> coOwned = boothRepository.findAllByIdInWithOwner(coOwnedBoothIds);
+            java.util.Set<Long> seen = booths.stream().map(Booth::getId).collect(java.util.stream.Collectors.toSet());
+            for (Booth b : coOwned) {
+                if (b.getId() != null && seen.add(b.getId())) {
+                    booths.add(b);
+                }
+            }
+        }
 
         return booths.stream()
                 .map(BoothMapper::toResponseDto)
@@ -313,7 +369,7 @@ public class BoothServiceImpl implements BoothService {
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
 
         // 요청자가 부스 소유자면 방문자 수 증가를 생략
-        if (booth.getOwner() == null || !booth.getOwner().getId().equals(memberId)) {
+        if (!isBoothManager(memberId, booth)) {
             int updated = boothRepository.increaseVisitorsCount(boothId);
             if (updated == 0) {
                 throw new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId);
@@ -345,7 +401,7 @@ public class BoothServiceImpl implements BoothService {
         boolean isBoothOwnerRole = eventRoleService.hasBoothOwnerRole(memberId, eventId);
 
         // BOOTH_OWNER는 자신의 부스만 연결할 수 있도록 제한
-        if (!isAdmin && !isOrganizer && !(isBoothOwnerRole && booth.getOwner() != null && booth.getOwner().getId().equals(memberId))) {
+        if (!isAdmin && !isOrganizer && !(isBoothOwnerRole && isBoothManager(memberId, booth))) {
             throw new ApiException(ErrorCode.FORBIDDEN, "Not authorized to link this booth to the event");
         }
 
@@ -378,7 +434,7 @@ public class BoothServiceImpl implements BoothService {
         boolean isOrganizer = eventRoleService.hasOrganizerRole(memberId, event.getId());
         boolean isBoothOwnerRole = eventRoleService.hasBoothOwnerRole(memberId, event.getId());
 
-        if (!isAdmin && !isOrganizer && !(isBoothOwnerRole && booth.getOwner() != null && booth.getOwner().getId().equals(memberId))) {
+        if (!isAdmin && !isOrganizer && !(isBoothOwnerRole && isBoothManager(memberId, booth))) {
             throw new ApiException(ErrorCode.FORBIDDEN, "Not authorized to unlink this booth from the event");
         }
 
@@ -410,8 +466,7 @@ public class BoothServiceImpl implements BoothService {
     public boolean isBoothOwner(Long memberId, Long boothId) {
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
-
-        return booth.getOwner() != null && booth.getOwner().getId().equals(memberId);
+        return isBoothManager(memberId, booth);
     }
 
     @Override
@@ -437,6 +492,55 @@ public class BoothServiceImpl implements BoothService {
         }
         String pathPrefix = "booth_contents/m-" + memberId;
         return s3UploadUtil.uploadSync(file, pathPrefix, "");
+    }
+
+    @Override
+    public List<BoothOwnerMemberDto> listCoOwners(Long boothId) {
+        if (!boothRepository.existsById(boothId)) {
+            throw new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId);
+        }
+        return boothOwnerMemberRepository.findByBooth_IdAndRoleType(boothId, BoothOwnerRoleType.CO_OWNER).stream()
+                .map(
+                        row -> BoothOwnerMemberDto.builder()
+                                .memberId(row.getMember().getId())
+                                .name(row.getMember().getName())
+                                .profileImageUrl(row.getMember().getProfileImageUrl())
+                                .build())
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void addCoOwner(Long requesterMemberId, Long boothId, Long targetMemberId) {
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
+        if (!isPrimaryOwner(requesterMemberId, booth)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "Primary owner만 공동 소유자를 추가할 수 있습니다.");
+        }
+        Member target = memberRepository.findById(targetMemberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+        if (booth.getOwner() != null && booth.getOwner().getId().equals(targetMemberId)) {
+            return;
+        }
+        if (boothOwnerMemberRepository.existsByBooth_IdAndMember_Id(boothId, targetMemberId)) {
+            return;
+        }
+        BoothOwnerMember row = new BoothOwnerMember();
+        row.setBooth(booth);
+        row.setMember(target);
+        row.setRoleType(BoothOwnerRoleType.CO_OWNER);
+        boothOwnerMemberRepository.save(row);
+    }
+
+    @Override
+    @Transactional
+    public void removeCoOwner(Long requesterMemberId, Long boothId, Long targetMemberId) {
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
+        if (!isPrimaryOwner(requesterMemberId, booth)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "Primary owner만 공동 소유자를 제거할 수 있습니다.");
+        }
+        boothOwnerMemberRepository.deleteByBoothIdAndMemberId(boothId, targetMemberId);
     }
 
     /** MapLayout 행 또는 Event.mapLayout 중 존재하는 쪽에 JSON 패치를 반영합니다. */
@@ -511,5 +615,22 @@ public class BoothServiceImpl implements BoothService {
             }
         }
         return new ArrayList<>(urls);
+    }
+
+    private boolean isPrimaryOwner(Long memberId, Booth booth) {
+        if (memberId == null || booth == null || booth.getOwner() == null || booth.getOwner().getId() == null) {
+            return false;
+        }
+        return booth.getOwner().getId().equals(memberId);
+    }
+
+    private boolean isBoothManager(Long memberId, Booth booth) {
+        if (memberId == null || booth == null || booth.getId() == null) {
+            return false;
+        }
+        if (isPrimaryOwner(memberId, booth)) {
+            return true;
+        }
+        return boothOwnerMemberRepository.existsByBoothMemberAndRole(booth.getId(), memberId, BoothOwnerRoleType.CO_OWNER);
     }
 }

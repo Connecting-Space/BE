@@ -13,6 +13,7 @@ import CS.back.domain.consent.service.PolicyConsentHistoryService;
 import CS.back.domain.board.repository.BoardRepository;
 import CS.back.domain.board.service.BoardService;
 import CS.back.domain.booth.repository.BoothRepository;
+import CS.back.domain.booth.repository.BoothOwnerMemberRepository;
 import CS.back.domain.booth.service.BoothService;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.consent.repository.ContentConsentHistoryRepository;
@@ -76,6 +77,7 @@ public class MemberServiceImpl implements MemberService {
     private final BoardRepository boardRepository;
     private final BoardService boardService;
     private final BoothRepository boothRepository;
+    private final BoothOwnerMemberRepository boothOwnerMemberRepository;
     private final BoothService boothService;
     private final S3AsyncService s3AsyncService;
     private final PolicyConsentHistoryService policyConsentHistoryService;
@@ -431,6 +433,7 @@ public class MemberServiceImpl implements MemberService {
         boardLikeRepository.deleteByMemberId(memberId);
         eventBookmarkRepository.deleteByMemberId(memberId);
         eventLikeRepository.deleteByMemberId(memberId);
+        boothOwnerMemberRepository.deleteAllByMemberId(memberId);
         commentRepository.deleteRepliesWhereParentAuthoredByMember(memberId);
         commentRepository.deleteByMemberId(memberId);
         evaluationAssignmentRepository.deleteByJudgeMember_Id(memberId);

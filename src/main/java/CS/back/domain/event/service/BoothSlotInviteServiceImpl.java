@@ -42,6 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
+    private static final int DEFAULT_EXPIRES_HOURS = 168;
+    private static final List<Integer> ALLOWED_EXPIRES_HOURS = List.of(1, 24, 72, 168);
 
     private final BoothSlotInviteTokenRepository inviteTokenRepository;
     private final EventRepository eventRepository;
@@ -91,14 +93,41 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
 
         String raw = BoothSlotInviteTokenHasher.newRawToken();
         String hash = BoothSlotInviteTokenHasher.sha256Hex(raw);
+        int expiresHours = resolveExpiresHours(dto.getExpiresInHours());
 
         BoothSlotInviteToken entity = new BoothSlotInviteToken();
         entity.setEvent(event);
         entity.setSlotId(slotId);
         entity.setTokenHash(hash);
+        entity.setExpiresAt(now.plusHours(expiresHours));
         inviteTokenRepository.save(entity);
 
         return new BoothSlotInviteMintResponseDto(raw);
+    }
+
+    @Override
+    @Transactional
+    public void revoke(Long operatorMemberId, Long eventId, String rawToken) {
+        Member operator = memberRepository
+                .findById(operatorMemberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+        boolean isAdmin = operator.getRole() == Role.ADMIN;
+        if (!isAdmin && !eventRoleService.hasOrganizerRole(operatorMemberId, eventId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "초대 링크는 주최자만 철회할 수 있습니다.");
+        }
+        String hash = BoothSlotInviteTokenHasher.sha256Hex(rawToken);
+        BoothSlotInviteToken token = inviteTokenRepository.findByTokenHashForUpdate(hash).orElseThrow(this::invalidInvite);
+        if (token.getEvent() == null || !eventId.equals(token.getEvent().getId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "해당 이벤트의 초대 링크만 철회할 수 있습니다.");
+        }
+        if (token.getUsedAt() != null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "이미 사용된 초대 링크는 철회할 수 없습니다.");
+        }
+        if (token.getRevokedAt() != null) {
+            return;
+        }
+        token.setRevokedAt(LocalDateTime.now());
+        inviteTokenRepository.save(token);
     }
 
     @Override
@@ -107,7 +136,7 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
         BoothSlotInviteToken token =
                 inviteTokenRepository.findByTokenHash(hash).orElseThrow(this::invalidInvite);
 
-        if (token.getUsedAt() != null || token.getRevokedAt() != null) {
+        if (!isTokenUsable(token)) {
             throw invalidInvite();
         }
 
@@ -152,7 +181,7 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
         BoothSlotInviteToken token =
                 inviteTokenRepository.findByTokenHashForUpdate(hash).orElseThrow(this::invalidInvite);
 
-        if (token.getUsedAt() != null || token.getRevokedAt() != null) {
+        if (!isTokenUsable(token)) {
             throw invalidInvite();
         }
 
@@ -209,7 +238,7 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
                 .findById(dto.getBoothId())
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
 
-        if (booth.getOwner() == null || !booth.getOwner().getId().equals(memberId)) {
+        if (!boothService.isBoothOwner(memberId, booth.getId())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "본인 소유의 부스만 연결할 수 있습니다.");
         }
 
@@ -333,5 +362,23 @@ public class BoothSlotInviteServiceImpl implements BoothSlotInviteService {
                 .map(json -> mapLayoutPatcher.findBoothSlotCategory(json, slotId))
                 .filter(c -> c != null && !c.isBlank())
                 .orElse(null);
+    }
+
+    private boolean isTokenUsable(BoothSlotInviteToken token) {
+        if (token.getUsedAt() != null || token.getRevokedAt() != null) {
+            return false;
+        }
+        LocalDateTime expiresAt = token.getExpiresAt();
+        return expiresAt == null || LocalDateTime.now().isBefore(expiresAt);
+    }
+
+    private int resolveExpiresHours(Integer requestedHours) {
+        if (requestedHours == null) {
+            return DEFAULT_EXPIRES_HOURS;
+        }
+        if (!ALLOWED_EXPIRES_HOURS.contains(requestedHours)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "만료시간은 1시간/24시간/3일/7일 중에서 선택해 주세요.");
+        }
+        return requestedHours;
     }
 }

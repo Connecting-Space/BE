@@ -27,6 +27,9 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
     @Query("select b from Booth b join fetch b.owner where b.owner.id = :ownerId")
     List<Booth> findAllByOwnerIdWithOwner(Long ownerId);
 
+    @Query("select distinct b from Booth b join fetch b.owner where b.id in :ids")
+    List<Booth> findAllByIdInWithOwner(@Param("ids") List<Long> ids);
+
     @Query("""
     select new CS.back.domain.booth.dto.BoothResponseDto(
         b.id,
@@ -48,7 +51,8 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         b.createdAt,
         b.updatedAt,
         b.category,
-        null
+        null,
+        b.claimStatus
     )
     from Event e
     join e.booths b
