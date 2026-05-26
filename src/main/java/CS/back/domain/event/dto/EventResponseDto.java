@@ -53,4 +53,7 @@ public class EventResponseDto {
 
     /** 초대 전용 이벤트 여부 */
     private Boolean inviteOnly;
+
+    /** 관리자 비공개 처리 여부. false면 일반 사용자에게 비노출 */
+    private Boolean isPublic;
 }

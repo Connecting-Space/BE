@@ -126,6 +126,13 @@ public class Event extends BaseEntity {
     @Column(name = "invite_only", nullable = false)
     private Boolean inviteOnly = false;
 
+    /**
+     * 관리자 비공개 처리 플래그. false면 일반 사용자 목록/상세에서 노출되지 않습니다.
+     */
+    @Builder.Default
+    @Column(name = "is_public", nullable = false)
+    private Boolean isPublic = true;
+
     public void increaseVisitorsCount() {
         if (this.visitorsCount == null) {
             this.visitorsCount = 0;

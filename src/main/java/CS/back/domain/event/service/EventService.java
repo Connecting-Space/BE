@@ -13,6 +13,8 @@ public interface EventService {
             throws JsonProcessingException;
     void deleteEvent(Long memberId, Long eventId);
     List<EventResponseDto> getAllEvents();
+    List<EventResponseDto> getInactiveEventsForAdmin();
+    EventResponseDto setEventPublic(Long eventId, boolean isPublic);
     EventResponseDto getEvent(Long eventId);
     List<EventResponseDto> getEventsByMemberId(Long memberId);
     List<BoothResponseDto> getBoothsByEventId(Long eventId);

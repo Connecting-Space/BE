@@ -66,6 +66,7 @@ public class EventMapper {
         event.setTitleImage(eventImageUrl);
         event.setBoothCategories(normalizeCategoryDefinitions(requestDto.getCategories()));
         event.setInviteOnly(Boolean.TRUE.equals(requestDto.getInviteOnly()));
+        event.setIsPublic(true);
         return event;
     }
 
@@ -97,6 +98,7 @@ public class EventMapper {
         }
         dto.setCategories(categoryDtos);
         dto.setInviteOnly(Boolean.TRUE.equals(event.getInviteOnly()));
+        dto.setIsPublic(!Boolean.FALSE.equals(event.getIsPublic()));
 
         if (event.getEventRoles() != null) {
             for (CS.back.domain.event.entity.EventRole role : event.getEventRoles()) {

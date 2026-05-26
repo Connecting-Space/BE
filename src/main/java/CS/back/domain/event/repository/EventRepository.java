@@ -22,10 +22,34 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     """)
     Optional<Event> findByIdWithRoles(Long eventId);
 
-    @Query("SELECT DISTINCT e FROM Event e LEFT JOIN FETCH e.eventRoles er LEFT JOIN FETCH er.member")
+    @Query("""
+        SELECT DISTINCT e
+        FROM Event e
+        LEFT JOIN FETCH e.eventRoles er
+        LEFT JOIN FETCH er.member
+        WHERE e.isPublic = true
+    """)
     List<Event> findAllWithRoles();
 
-     @Query("select distinct e from Event e join fetch e.eventRoles r join fetch r.member m where m.id = :memberId and r.role in :roles")
+    @Query("""
+        SELECT DISTINCT e
+        FROM Event e
+        LEFT JOIN FETCH e.eventRoles er
+        LEFT JOIN FETCH er.member
+        WHERE e.isPublic = false
+        ORDER BY e.createdAt DESC
+    """)
+    List<Event> findAllInactiveWithRoles();
+
+     @Query("""
+         select distinct e
+         from Event e
+         join fetch e.eventRoles r
+         join fetch r.member m
+         where m.id = :memberId
+           and r.role in :roles
+           and e.isPublic = true
+     """)
      List<Event> findAllWithRolesByMemberIdAndRoleIn(@Param("memberId") Long memberId, @Param("roles") List<String> roles);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

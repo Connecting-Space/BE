@@ -191,10 +191,29 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    public List<EventResponseDto> getInactiveEventsForAdmin() {
+        List<Event> events = eventRepository.findAllInactiveWithRoles();
+        return events.stream().map(this::toResponseDtoWithCooldownViews).toList();
+    }
+
+    @Override
+    @Transactional
+    public EventResponseDto setEventPublic(Long eventId, boolean isPublic) {
+        Event event = eventRepository.findByIdWithRoles(eventId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+        event.setIsPublic(isPublic);
+        Event saved = eventRepository.save(event);
+        return toResponseDtoWithCooldownViews(saved);
+    }
+
+    @Override
     public EventResponseDto getEvent(Long eventId) {
         Event event = eventRepository.findByIdWithRoles(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+        if (Boolean.FALSE.equals(event.getIsPublic())) {
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId);
+        }
         return toResponseDtoWithCooldownViews(event);
     }
 
