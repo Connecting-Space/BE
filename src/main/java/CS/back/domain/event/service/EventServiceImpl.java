@@ -17,6 +17,7 @@ import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.member.entity.Member;
+import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
@@ -208,10 +209,15 @@ public class EventServiceImpl implements EventService {
 
     @Override
     public EventResponseDto getEvent(Long eventId) {
+        return getEvent(eventId, null);
+    }
+
+    @Override
+    public EventResponseDto getEvent(Long eventId, Long requesterMemberId) {
         Event event = eventRepository.findByIdWithRoles(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
-        if (Boolean.FALSE.equals(event.getIsPublic())) {
+        if (Boolean.FALSE.equals(event.getIsPublic()) && !canAccessNonPublicEvent(requesterMemberId, eventId)) {
             throw new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId);
         }
         return toResponseDtoWithCooldownViews(event);
@@ -235,6 +241,22 @@ public class EventServiceImpl implements EventService {
         EventResponseDto dto = EventMapper.toResponseDto(event);
         dto.setCooldownViewCount(dashboardService.countCooldownAppliedEventViews(event.getId()));
         return dto;
+    }
+
+    private boolean canAccessNonPublicEvent(Long requesterMemberId, Long eventId) {
+        if (requesterMemberId == null) {
+            return false;
+        }
+        boolean isAdmin = memberRepository.findById(requesterMemberId)
+                .map(member -> member.getRole() == Role.ADMIN)
+                .orElse(false);
+        if (isAdmin) {
+            return true;
+        }
+        EventRoleId roleId = new EventRoleId(requesterMemberId, eventId);
+        return eventRoleRepository.findById(roleId)
+                .map(eventRole -> eventRole.getRole() == EventRoleType.ORGANIZER)
+                .orElse(false);
     }
 
     @Override

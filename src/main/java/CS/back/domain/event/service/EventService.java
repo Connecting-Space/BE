@@ -16,6 +16,7 @@ public interface EventService {
     List<EventResponseDto> getInactiveEventsForAdmin();
     EventResponseDto setEventPublic(Long eventId, boolean isPublic);
     EventResponseDto getEvent(Long eventId);
+    EventResponseDto getEvent(Long eventId, Long requesterMemberId);
     List<EventResponseDto> getEventsByMemberId(Long memberId);
     List<BoothResponseDto> getBoothsByEventId(Long eventId);
 }

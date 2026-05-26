@@ -90,7 +90,7 @@ public class EventController {
             @PathVariable Long eventId,
             @RequestParam(value = "source", required = false) String source,
             HttpServletRequest request) {
-        EventResponseDto event = eventService.getEvent(eventId);
+        EventResponseDto event = eventService.getEvent(eventId, memberId);
         if (!"dashboard".equalsIgnoreCase(source)) {
             boolean selfView =
                     memberId != null
