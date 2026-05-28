@@ -37,6 +37,7 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         o.name,
         o.profileImageUrl,
         b.name,
+        b.teamNumber,
         b.title,
         null,
         b.description,
