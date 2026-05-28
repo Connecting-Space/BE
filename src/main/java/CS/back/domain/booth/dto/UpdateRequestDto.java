@@ -13,6 +13,7 @@ public class UpdateRequestDto {
 
     private String name;
     private String title;
+    private String teamNumber;
     private String description;
     private String link;
 

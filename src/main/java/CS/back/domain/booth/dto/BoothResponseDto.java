@@ -25,6 +25,7 @@ public class BoothResponseDto {
     /** 부스 소유자 프로필 이미지. 없으면 null */
     private String ownerProfileImageUrl;
     private String name;
+    private String teamNumber;
     private String title;
     private String link;
     private String description;

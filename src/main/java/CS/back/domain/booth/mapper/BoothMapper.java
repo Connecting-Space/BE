@@ -17,10 +17,19 @@ import lombok.experimental.UtilityClass;
 
 public class BoothMapper {
 
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     public static Booth toEntity(Member member, CreateRequestDto requestDto, String eventImageUrl) {
         Booth booth = new Booth();
         booth.setName(requestDto.getName());
         booth.setTitle(requestDto.getTitle());
+        booth.setTeamNumber(trimToNull(requestDto.getTeamNumber()));
         booth.setDescription(requestDto.getDescription());
         booth.setOwner(member);
         booth.setTitleImage(eventImageUrl);
@@ -60,6 +69,7 @@ public class BoothMapper {
                 .ownerName(owner != null ? owner.getName() : null)
                 .ownerProfileImageUrl(owner != null ? owner.getProfileImageUrl() : null)
                 .name(booth.getName())
+                .teamNumber(booth.getTeamNumber())
                 .title(booth.getTitle())
                 .description(booth.getDescription())
                 .viewCount(booth.getViewCount())

@@ -86,6 +86,14 @@ public class BoothServiceImpl implements BoothService {
     private final ContentConsentHistoryService contentConsentHistoryService;
     private final DashboardService dashboardService;
 
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private BoothResponseDto attachCooldownViewCount(BoothResponseDto dto) {
         if (dto == null || dto.getId() == null) {
             return dto;
@@ -179,6 +187,7 @@ public class BoothServiceImpl implements BoothService {
 
         if (requestDto.getName() != null) booth.setName(requestDto.getName());
         if (requestDto.getTitle() != null) booth.setTitle(requestDto.getTitle());
+        if (requestDto.getTeamNumber() != null) booth.setTeamNumber(trimToNull(requestDto.getTeamNumber()));
         if (requestDto.getDescription() != null) booth.setDescription(requestDto.getDescription());
 
         if (requestDto.getLinks() != null) {

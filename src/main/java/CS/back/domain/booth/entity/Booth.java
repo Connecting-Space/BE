@@ -44,6 +44,9 @@ public class Booth extends BaseEntity {
     @Column(name = "title", nullable = false)
     private String title;
 
+    @Column(name = "team_number")
+    private String teamNumber;
+
     @Lob
     @Column(name = "description", nullable = false, columnDefinition = "LONGTEXT")
     private String description;

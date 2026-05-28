@@ -18,6 +18,8 @@ public class CreateRequestDto {
     @NotBlank(message = "부스 제목은 필수로 입력해야 합니다.")
     private String title;
 
+    private String teamNumber;
+
     @NotEmpty(message = "부스 설명은 필수로 입력해야 합니다.")
     private String description;
 
