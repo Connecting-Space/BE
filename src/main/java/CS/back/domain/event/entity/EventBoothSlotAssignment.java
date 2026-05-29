@@ -22,7 +22,8 @@ import lombok.Setter;
         name = "event_booth_slot_assignment",
         uniqueConstraints = {
                 @UniqueConstraint(columnNames = {"event_id", "slot_id"}),
-                @UniqueConstraint(columnNames = {"event_id", "member_id"})
+                /** 동일 부스가 한 이벤트의 여러 칸에 중복 연결되지 않도록 (linked_booth_id null 행은 여러 개 허용) */
+                @UniqueConstraint(columnNames = {"event_id", "linked_booth_id"})
         }
 )
 @Getter

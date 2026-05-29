@@ -11,6 +11,8 @@ public interface EventBoothSlotAssignmentRepository extends JpaRepository<EventB
 
     Optional<EventBoothSlotAssignment> findByEvent_IdAndMember_Id(Long eventId, Long memberId);
 
+    List<EventBoothSlotAssignment> findAllByEvent_IdAndMember_Id(Long eventId, Long memberId);
+
     List<EventBoothSlotAssignment> findByEvent_Id(Long eventId);
 
     void deleteByMember_Id(Long memberId);

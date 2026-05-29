@@ -2,6 +2,7 @@ package CS.back.domain.event.service;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.entity.Booth;
+import CS.back.domain.booth.entity.BoothClaimStatus;
 import CS.back.domain.booth.mapper.BoothMapper;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothService;
@@ -313,6 +314,19 @@ public class EventParticipationServiceImpl implements EventParticipationService 
             boothRepository.save(booth);
         }
 
+        boothSlotAssignmentRepository
+                .findByEvent_IdAndLinkedBooth_Id(eventId, boothId)
+                .ifPresent(
+                        existing -> {
+                            String existingSlot =
+                                    existing.getSlotId() != null ? existing.getSlotId().trim() : "";
+                            if (!trimmed.equals(existingSlot)) {
+                                throw new ApiException(
+                                        ErrorCode.BAD_REQUEST,
+                                        "이 부스는 이미 다른 칸에 연결되어 있습니다. 기존 칸에서 할당 해제한 뒤 다시 시도해 주세요.");
+                            }
+                        });
+
         EventBoothSlotAssignment assignment =
                 boothSlotAssignmentRepository.findByEvent_IdAndSlotId(eventId, trimmed).orElse(null);
         if (assignment == null) {
@@ -320,14 +334,21 @@ public class EventParticipationServiceImpl implements EventParticipationService 
             if (boothOwner == null || boothOwner.getId() == null) {
                 throw new ApiException(ErrorCode.BAD_REQUEST, "부스 소유자 정보가 없어 슬롯 배정을 생성할 수 없습니다.");
             }
-            EventBoothSlotAssignment ownerAssignment =
-                    boothSlotAssignmentRepository.findByEvent_IdAndMember_Id(eventId, boothOwner.getId()).orElse(null);
-            if (ownerAssignment != null && !trimmed.equals(ownerAssignment.getSlotId())) {
-                throw new ApiException(
-                        ErrorCode.BAD_REQUEST,
-                        "현재 부스 소유자는 이미 다른 슬롯에 배정되어 있습니다. 기존 배정을 해제하거나 소유권 이전 후 다시 시도해 주세요.");
+            boolean templateBooth = booth.getClaimStatus() == BoothClaimStatus.UNCLAIMED;
+            if (!templateBooth) {
+                EventBoothSlotAssignment ownerAssignment =
+                        boothSlotAssignmentRepository
+                                .findByEvent_IdAndMember_Id(eventId, boothOwner.getId())
+                                .orElse(null);
+                if (ownerAssignment != null && !trimmed.equals(ownerAssignment.getSlotId())) {
+                    throw new ApiException(
+                            ErrorCode.BAD_REQUEST,
+                            "현재 부스 소유자는 이미 다른 슬롯에 배정되어 있습니다. 기존 배정을 해제하거나 소유권 이전 후 다시 시도해 주세요.");
+                }
+                assignment = ownerAssignment != null ? ownerAssignment : new EventBoothSlotAssignment();
+            } else {
+                assignment = new EventBoothSlotAssignment();
             }
-            assignment = ownerAssignment != null ? ownerAssignment : new EventBoothSlotAssignment();
             assignment.setEvent(event);
             assignment.setSlotId(trimmed);
             assignment.setMember(boothOwner);
@@ -445,30 +466,26 @@ public class EventParticipationServiceImpl implements EventParticipationService 
                             }
                         });
 
-        boothSlotAssignmentRepository
-                .findByEvent_IdAndMember_Id(eventId, targetMemberId)
-                .ifPresent(
-                        assignment -> {
-                            String slotId =
-                                    assignment.getSlotId() != null
-                                            ? assignment.getSlotId().trim()
-                                            : "";
-                            Booth linked = assignment.getLinkedBooth();
-                            String linkedBoothIdStr =
-                                    linked != null ? linked.getId().toString() : null;
-                            boothSlotAssignmentRepository.delete(assignment);
-                            revokeActiveUnusedInviteTokensForSlot(eventId, slotId);
-                            patchEventOrMapLayoutJson(
-                                    eventId,
-                                    json ->
-                                            mapLayoutPatcher.clearBoothSlotForAssignment(
-                                                    json, slotId, linkedBoothIdStr));
-                            // 슬롯에 연결된 부스는 소유자와 무관하게 이벤트에서 분리(주최자 연결 등)
-                            if (linked != null) {
-                                event.removeBooth(linked);
-                                boothRepository.save(linked);
-                            }
-                        });
+        List<EventBoothSlotAssignment> memberAssignments =
+                boothSlotAssignmentRepository.findAllByEvent_IdAndMember_Id(eventId, targetMemberId);
+        for (EventBoothSlotAssignment assignment : memberAssignments) {
+            String slotId =
+                    assignment.getSlotId() != null ? assignment.getSlotId().trim() : "";
+            Booth linked = assignment.getLinkedBooth();
+            String linkedBoothIdStr = linked != null ? linked.getId().toString() : null;
+            boothSlotAssignmentRepository.delete(assignment);
+            revokeActiveUnusedInviteTokensForSlot(eventId, slotId);
+            patchEventOrMapLayoutJson(
+                    eventId,
+                    json ->
+                            mapLayoutPatcher.clearBoothSlotForAssignment(
+                                    json, slotId, linkedBoothIdStr));
+            // 슬롯에 연결된 부스는 소유자와 무관하게 이벤트에서 분리(주최자 연결 등)
+            if (linked != null && linked.getClaimStatus() != BoothClaimStatus.UNCLAIMED) {
+                event.removeBooth(linked);
+                boothRepository.save(linked);
+            }
+        }
 
         // event.getBooths() 기준으로 분리 — booth.getEvents().contains(event)는 엔티티 동일성으로
         // 거의 항상 false가 되어 event_booth가 비워지지 않던 문제를 피한다.
