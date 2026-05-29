@@ -9,6 +9,14 @@ public record OAuth2UserProfile(
         OAuthProvider provider,
         String providerSubjectId,
         String email,
-        String displayName
+        String displayName,
+        boolean emailVerified
 ) {
+    public OAuth2UserProfile(
+            OAuthProvider provider,
+            String providerSubjectId,
+            String email,
+            String displayName) {
+        this(provider, providerSubjectId, email, displayName, false);
+    }
 }

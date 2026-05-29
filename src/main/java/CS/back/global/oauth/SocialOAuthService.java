@@ -5,6 +5,8 @@ import CS.back.domain.member.entity.OAuthProvider;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import CS.back.global.security.signup.SocialSignupProtectionService;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,13 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class SocialOAuthService {
 
     private final MemberRepository memberRepository;
+    private final SocialSignupProtectionService socialSignupProtectionService;
 
     @Transactional(readOnly = true)
     public Optional<Member> findExistingSocialMember(OAuth2UserProfile profile) {
         return memberRepository.findByOauthProviderAndOauthProviderId(profile.provider(), profile.providerSubjectId());
     }
 
-    public void validateSocialSignUpAllowed(OAuth2UserProfile profile) {
+    public void validateSocialSignUpAllowed(OAuth2UserProfile profile, HttpServletRequest request) {
+        socialSignupProtectionService.assertNewSocialSignupAllowed(profile, request);
         Optional<Member> byEmail = memberRepository.findByEmail(profile.email());
         if (byEmail.isPresent()) {
             Member existing = byEmail.get();

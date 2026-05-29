@@ -113,3 +113,12 @@ jwt:
 app:
   oauth2:
     frontend-redirect-url: ${OAUTH2_FRONTEND_REDIRECT_URL:https://connecting-space.vercel.app/oauth/callback}
+  registration:
+    # 신규 Google 소셜 가입(온보딩) 허용 여부. false면 기존 회원 Google 로그인만 가능
+    social-signup-enabled: ${REGISTRATION_SOCIAL_SIGNUP_ENABLED:true}
+    # 동일 IP에서 하루 허용할 신규 소셜 가입(온보딩 진입) 횟수
+    max-social-signup-attempts-per-ip-per-day: ${REGISTRATION_MAX_SOCIAL_SIGNUP_PER_IP_PER_DAY:5}
+    require-google-email-verified: ${REGISTRATION_REQUIRE_GOOGLE_EMAIL_VERIFIED:true}
+    block-oauth-generated-email: ${REGISTRATION_BLOCK_OAUTH_GENERATED_EMAIL:true}
+    # user+tag@gmail.com 과 user@gmail.com 동일 메일함으로 중복 가입 차단
+    gmail-dedup-enabled: ${REGISTRATION_GMAIL_DEDUP_ENABLED:true}

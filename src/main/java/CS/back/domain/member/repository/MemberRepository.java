@@ -15,6 +15,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByOauthProviderAndOauthProviderId(OAuthProvider oauthProvider, String oauthProviderId);
 
+    boolean existsBySignupDedupKey(String signupDedupKey);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Member m where m.id = :id")
     void hardDeleteById(@Param("id") Long id);

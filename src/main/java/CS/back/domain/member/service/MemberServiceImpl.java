@@ -42,6 +42,7 @@ import CS.back.global.S3.service.S3AsyncService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.security.JwtTokenProvider;
+import CS.back.global.security.signup.SocialSignupProtectionService;
 import java.security.SecureRandom;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +83,7 @@ public class MemberServiceImpl implements MemberService {
     private final S3AsyncService s3AsyncService;
     private final PolicyConsentHistoryService policyConsentHistoryService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final SocialSignupProtectionService socialSignupProtectionService;
     private final ContentConsentHistoryRepository contentConsentHistoryRepository;
     private final PolicyConsentHistoryRepository policyConsentHistoryRepository;
     private final EventParticipationRequestRepository eventParticipationRequestRepository;
@@ -246,7 +248,10 @@ public class MemberServiceImpl implements MemberService {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS, "이미 다른 소셜 계정으로 가입된 이메일입니다.");
         });
 
+        socialSignupProtectionService.assertSignupDedupKeyAvailable(email);
+
         Member member = Member.createOAuthMember(email, defaultName, provider, providerId);
+        member.assignSignupDedupKey(socialSignupProtectionService.resolveSignupDedupKey(email));
         member.completeProfileDetails(
                 requestDto.getName(),
                 requestDto.getAddress(),

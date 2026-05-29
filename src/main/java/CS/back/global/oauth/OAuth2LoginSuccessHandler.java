@@ -95,7 +95,7 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
                 return;
             }
 
-            socialOAuthService.validateSocialSignUpAllowed(profile);
+            socialOAuthService.validateSocialSignUpAllowed(profile, request);
             String pending = jwtTokenProvider.generateSocialSignupToken(
                     profile.provider().name(),
                     profile.providerSubjectId(),

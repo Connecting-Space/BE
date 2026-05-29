@@ -15,6 +15,9 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "403", "금지된 요청입니다."),
 
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4091", "이미 존재하는 이메일입니다."),
+    SIGNUP_DISABLED(HttpStatus.FORBIDDEN, "USER4031", "회원가입이 일시적으로 제한되어 있습니다."),
+    SIGNUP_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "USER4001", "가입할 수 없는 계정입니다."),
+    SIGNUP_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "USER4291", "가입 시도 횟수가 제한되었습니다."),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER4041", "존재하지 않는 이메일입니다."),
     INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "MEMBER4042", "비밀번호가 맞지 않습니다."),
     INVALID_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_001", "유효하지 않은 JWT 토큰입니다."),

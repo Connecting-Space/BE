@@ -34,6 +34,10 @@ public class Member extends BaseEntity {
     @Column(name = "email", nullable = false, unique = true, length = 100)
     private String email;
 
+    /** Gmail 별칭(+태그·점) 등 동일 메일함 중복 가입 방지용 */
+    @Column(name = "signup_dedup_key", unique = true, length = 120)
+    private String signupDedupKey;
+
     /** 소셜 전용 가입 시 null (로그인은 소셜만 사용) */
     @Column(name = "password")
     private String password;
@@ -216,6 +220,11 @@ public class Member extends BaseEntity {
 
     public void updateProfileImageUrl(String profileImageUrl) {
         this.profileImageUrl = profileImageUrl;
+    }
+
+    /** Gmail 별칭 등 동일 메일함 중복 가입 방지 키 (가입 완료 시 1회 설정) */
+    public void assignSignupDedupKey(String signupDedupKey) {
+        this.signupDedupKey = signupDedupKey;
     }
 
     // EventRole 헬퍼

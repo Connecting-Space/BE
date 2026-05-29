@@ -26,13 +26,14 @@ public final class OAuth2AttributeMapper {
         }
         String email = user.getAttribute("email");
         String name = user.getAttribute("name");
+        boolean emailVerified = Boolean.TRUE.equals(user.getAttribute("email_verified"));
         if (!StringUtils.hasText(email)) {
-            email = "google_" + sub + "@oauth.generated";
+            throw new IllegalStateException("구글 로그인: 이메일 동의가 필요합니다.");
         }
         if (!StringUtils.hasText(name)) {
             name = "Google 사용자";
         }
-        return new OAuth2UserProfile(OAuthProvider.GOOGLE, sub, email.toLowerCase(), name);
+        return new OAuth2UserProfile(OAuthProvider.GOOGLE, sub, email.trim().toLowerCase(), name, emailVerified);
     }
 
     @SuppressWarnings("unchecked")
