@@ -14,8 +14,12 @@ import CS.back.domain.event.entity.EventRoleType;
 import java.time.LocalDateTime;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.dashboard.service.DashboardService;
+import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
+import CS.back.domain.map.entity.MapLayout;
+import CS.back.domain.map.repository.MapLayoutRepository;
+import CS.back.domain.map.util.ReactFlowMapLayoutPatcher;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.repository.MemberRepository;
@@ -30,6 +34,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
@@ -56,6 +61,9 @@ public class EventServiceImpl implements EventService {
     private final MemberRepository memberRepository;
     private final BoothRepository boothRepository;
     private final BoothLinkRepository boothLinkRepository;
+    private final EventBoothSlotAssignmentRepository boothSlotAssignmentRepository;
+    private final MapLayoutRepository mapLayoutRepository;
+    private final ReactFlowMapLayoutPatcher mapLayoutPatcher;
     private final S3UploadUtil s3UploadUtil;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
@@ -261,21 +269,49 @@ public class EventServiceImpl implements EventService {
 
     @Override
     public List<BoothResponseDto> getBoothsByEventId(Long eventId) {
-        // 이벤트 존재 체크
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
 
-        // 1) 부스 DTO 먼저 조회 (imageUrls, links 없음)
-        List<BoothResponseDto> dtos = boothRepository.findBoothDtosByEventId(event.getId());
-        if (dtos.isEmpty()) return dtos;
+        Set<Long> boothIdSet = new LinkedHashSet<>();
 
-        // 2) boothIds 뽑기
+        boothRepository.findBoothDtosByEventId(event.getId()).stream()
+                .map(BoothResponseDto::getId)
+                .filter(id -> id != null)
+                .forEach(boothIdSet::add);
+
+        boothSlotAssignmentRepository.findLinkedBoothIdsByEvent_Id(event.getId()).stream()
+                .filter(id -> id != null)
+                .forEach(boothIdSet::add);
+
+        resolveMapJson(event).ifPresent(mapJson -> boothIdSet.addAll(mapLayoutPatcher.collectPlacedBoothIdsFromMapJson(mapJson)));
+
+        if (boothIdSet.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> boothIds = new ArrayList<>(boothIdSet);
+        List<BoothResponseDto> dtos = boothRepository.findBoothDtosByBoothIds(boothIds);
+        return enrichBoothDtos(dtos);
+    }
+
+    private Optional<String> resolveMapJson(Event event) {
+        return mapLayoutRepository.findByEventId(event.getId())
+                .map(MapLayout::getMapJson)
+                .filter(json -> json != null && !json.isBlank())
+                .or(() -> Optional.ofNullable(event.getMapLayout()).filter(json -> !json.isBlank()));
+    }
+
+    private List<BoothResponseDto> enrichBoothDtos(List<BoothResponseDto> dtos) {
+        if (dtos.isEmpty()) {
+            return dtos;
+        }
+
         List<Long> boothIds = dtos.stream()
                 .map(BoothResponseDto::getId)
+                .filter(id -> id != null)
                 .toList();
 
-        // 3) imageUrls 한 번에 조회 (boothId, url)
         List<Object[]> imageRows = boothRepository.findImageUrlsByBoothIds(boothIds);
 
         Map<Long, List<String>> imageMap = new HashMap<>();
@@ -285,7 +321,6 @@ public class EventServiceImpl implements EventService {
             imageMap.computeIfAbsent(boothId, k -> new ArrayList<>()).add(url);
         }
 
-        // 4) links 한 번에 조회 (boothId, label, url)
         List<Object[]> linkRows = boothLinkRepository.findLinksByBoothIds(boothIds);
 
         Map<Long, List<LinkDto>> linkMap = new HashMap<>();
@@ -295,10 +330,9 @@ public class EventServiceImpl implements EventService {
             String url = (String) row[2];
 
             linkMap.computeIfAbsent(boothId, k -> new ArrayList<>())
-                    .add(new LinkDto(label, url)); // LinkDto 생성자 기준
+                    .add(new LinkDto(label, url));
         }
 
-        // 5) DTO에 주입
         for (BoothResponseDto dto : dtos) {
             dto.setImageUrls(imageMap.getOrDefault(dto.getId(), List.of()));
             dto.setLinks(linkMap.getOrDefault(dto.getId(), List.of()));

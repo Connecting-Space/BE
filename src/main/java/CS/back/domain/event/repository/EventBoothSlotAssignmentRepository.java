@@ -4,6 +4,8 @@ import CS.back.domain.event.entity.EventBoothSlotAssignment;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface EventBoothSlotAssignmentRepository extends JpaRepository<EventBoothSlotAssignment, Long> {
 
@@ -14,6 +16,14 @@ public interface EventBoothSlotAssignmentRepository extends JpaRepository<EventB
     List<EventBoothSlotAssignment> findAllByEvent_IdAndMember_Id(Long eventId, Long memberId);
 
     List<EventBoothSlotAssignment> findByEvent_Id(Long eventId);
+
+    @Query("""
+            select a.linkedBooth.id
+            from EventBoothSlotAssignment a
+            where a.event.id = :eventId
+              and a.linkedBooth is not null
+            """)
+    List<Long> findLinkedBoothIdsByEvent_Id(@Param("eventId") Long eventId);
 
     void deleteByMember_Id(Long memberId);
 

@@ -2,6 +2,7 @@ package CS.back.domain.map.util;
 
 import CS.back.domain.booth.entity.Booth;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.springframework.util.StringUtils;
@@ -329,6 +330,101 @@ public class ReactFlowMapLayoutPatcher {
         }
         if (root.has("layout") && root.get("layout").isObject()) {
             ((ObjectNode) root.get("layout")).set("edges", newEdges);
+        }
+    }
+
+    /**
+     * React Flow mapJson에서 맵에 올라간 실제 DB 부스 id를 수집합니다.
+     * 프론트 {@code collectPlacedBoothIdsFromLayoutNodes}·레거시 booths 배열과 동일한 규칙입니다.
+     */
+    public Set<Long> collectPlacedBoothIdsFromMapJson(String mapJson) {
+        if (mapJson == null || mapJson.isBlank()) {
+            return Collections.emptySet();
+        }
+        try {
+            JsonNode root = objectMapper.readTree(mapJson);
+            for (int i = 0; i < 2 && root != null && root.isTextual(); i++) {
+                root = objectMapper.readTree(root.asText());
+            }
+            Set<Long> ids = new LinkedHashSet<>();
+            collectPlacedBoothIdsFromRoot(root, ids);
+            JsonNode wrappedMapJson = root.path("mapJson");
+            if (wrappedMapJson.isTextual() && StringUtils.hasText(wrappedMapJson.asText())) {
+                JsonNode wrappedRoot = objectMapper.readTree(wrappedMapJson.asText());
+                collectPlacedBoothIdsFromRoot(wrappedRoot, ids);
+            }
+            return ids;
+        } catch (Exception e) {
+            return Collections.emptySet();
+        }
+    }
+
+    private void collectPlacedBoothIdsFromRoot(JsonNode root, Set<Long> ids) {
+        if (root == null || root.isMissingNode()) {
+            return;
+        }
+        ArrayNode nodes = findNodesArray(root);
+        if (nodes != null) {
+            for (int i = 0; i < nodes.size(); i++) {
+                collectPlacedBoothIdsFromNode(nodes.get(i), ids);
+            }
+        }
+        ArrayNode legacyBooths = findLegacyBoothsArray(root);
+        if (legacyBooths != null) {
+            for (int i = 0; i < legacyBooths.size(); i++) {
+                addParsedBoothId(ids, legacyBooths.get(i).path("linkedBoothId").asText(""));
+            }
+        }
+    }
+
+    private void collectPlacedBoothIdsFromNode(JsonNode node, Set<Long> ids) {
+        if (!"booth".equals(node.path("type").asText(""))) {
+            return;
+        }
+        String nodeId = node.path("id").asText("").trim();
+        JsonNode data = node.path("data");
+        if (isSlotLikeBoothLayoutNodeId(nodeId)) {
+            addParsedBoothId(ids, data.path("linkedBoothId").asText(""));
+            String boothId = data.path("boothId").asText("").trim();
+            if (isRealBoothIdToken(boothId) && !boothId.equals(nodeId)) {
+                addParsedBoothId(ids, boothId);
+            }
+            return;
+        }
+        if (!data.path("isPlaceholder").asBoolean(false)) {
+            addParsedBoothId(ids, nodeId);
+        }
+        addParsedBoothId(ids, data.path("linkedBoothId").asText(""));
+        String boothId = data.path("boothId").asText("").trim();
+        if (isRealBoothIdToken(boothId) && !boothId.equals(nodeId)) {
+            addParsedBoothId(ids, boothId);
+        }
+    }
+
+    private boolean isSlotLikeBoothLayoutNodeId(String id) {
+        if (!StringUtils.hasText(id)) {
+            return false;
+        }
+        String trimmed = id.trim();
+        return trimmed.startsWith("slot-") || trimmed.startsWith("slot_");
+    }
+
+    private boolean isRealBoothIdToken(String token) {
+        if (!StringUtils.hasText(token)) {
+            return false;
+        }
+        String trimmed = token.trim();
+        return !trimmed.startsWith("slot-") && !trimmed.startsWith("slot_");
+    }
+
+    private void addParsedBoothId(Set<Long> ids, String raw) {
+        if (!isRealBoothIdToken(raw)) {
+            return;
+        }
+        try {
+            ids.add(Long.parseLong(raw.trim()));
+        } catch (NumberFormatException ignored) {
+            // ignore non-numeric layout tokens
         }
     }
 

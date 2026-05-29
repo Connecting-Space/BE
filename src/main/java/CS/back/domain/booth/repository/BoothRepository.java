@@ -63,6 +63,38 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
     List<BoothResponseDto> findBoothDtosByEventId(@Param("eventId") Long eventId);
 
     @Query("""
+    select new CS.back.domain.booth.dto.BoothResponseDto(
+        b.id,
+        o.id,
+        o.name,
+        o.profileImageUrl,
+        b.name,
+        b.teamNumber,
+        b.title,
+        null,
+        b.description,
+        b.viewCount,
+        null,
+        b.likesCount,
+        b.visitorsCount,
+        b.commentsCount,
+        b.titleImage,
+        null,
+        null,
+        b.createdAt,
+        b.updatedAt,
+        b.category,
+        null,
+        b.claimStatus
+    )
+    from Booth b
+    join b.owner o
+    where b.id in :boothIds
+    order by b.id asc
+""")
+    List<BoothResponseDto> findBoothDtosByBoothIds(@Param("boothIds") List<Long> boothIds);
+
+    @Query("""
 select b.id, iu
 from Booth b
 join b.imageUrls iu
