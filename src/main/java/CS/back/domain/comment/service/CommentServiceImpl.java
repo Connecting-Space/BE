@@ -93,7 +93,8 @@ public class CommentServiceImpl implements CommentService {
             assertBoardAllowsComments(boardForComment);
         }
 
-        Comment comment = new Comment(dto.getIsAnonymous(), type, dto.getTargetId(), dto.getContent(), member);
+        // 익명 댓글 미지원 — 요청 바디 조작 시에도 항상 실명(member)으로 저장
+        Comment comment = new Comment(false, type, dto.getTargetId(), dto.getContent(), member);
 
         if (type == TargetType.BOOTH) {
             Long eventContextId = dto.getEventId();

@@ -1,5 +1,6 @@
 package CS.back.domain.comment.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -7,8 +8,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = false)
 public class CommentRequestDto {
-    private Boolean isAnonymous;
     private String targetType; // "event", "booth", or "board"
     private Long targetId;
     private String content;
