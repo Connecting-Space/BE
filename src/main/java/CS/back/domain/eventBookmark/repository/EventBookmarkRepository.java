@@ -25,10 +25,7 @@ public interface EventBookmarkRepository extends JpaRepository<EventBookmark, Lo
     @Query("delete from EventBookmark eb where eb.event.id = :eventId")
     void deleteByEvent_Id(@Param("eventId") Long eventId);
 
-    @EntityGraph(attributePaths = {
-            "event",
-            "event.eventRoles",
-            "event.eventRoles.member"
-    })
+    /** event만 fetch (eventRoles는 컬렉션이라 Page와 함께 쓰면 DB 페이징 불가 → HHH90003004) */
+    @EntityGraph(attributePaths = "event")
     Page<EventBookmark> findAllByMemberId(Long memberId, Pageable pageable);
 }

@@ -4,8 +4,11 @@ import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventRole;
+import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.eventLike.dto.EventLikeResponseDto;
 import CS.back.domain.eventLike.dto.EventLikeStatusDto;
 import CS.back.domain.eventLike.entity.EventLike;
@@ -23,12 +26,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class EventLikeServiceImpl implements EventLikeService {
     private final EventLikeRepository eventLikeRepository;
     private final EventRepository eventRepository;
+    private final EventRoleRepository eventRoleRepository;
     private final MemberRepository memberRepository;
     private final AnalyticsLogService analyticsLogService;
     private final HttpServletRequest request;
@@ -120,7 +126,29 @@ public class EventLikeServiceImpl implements EventLikeService {
                 Sort.by(Sort.Direction.DESC, "createdAt")
         );
 
-        return eventLikeRepository.findAllByMemberId(memberId, pageable)
-                .map(eventLike -> EventMapper.toResponseDto(eventLike.getEvent()));
+        Page<EventLike> likes = eventLikeRepository.findAllByMemberId(memberId, pageable);
+        Map<Long, EventRole> organizersByEventId = loadOrganizersByEventId(likes.getContent());
+
+        return likes.map(like -> {
+            EventResponseDto dto = EventMapper.toResponseDto(like.getEvent());
+            EventRole organizer = organizersByEventId.get(like.getEvent().getId());
+            if (organizer != null) {
+                EventMapper.applyOrganizerHost(dto, organizer.getMember());
+            }
+            return dto;
+        });
+    }
+
+    private Map<Long, EventRole> loadOrganizersByEventId(List<EventLike> likes) {
+        List<Long> eventIds = likes.stream()
+                .map(l -> l.getEvent().getId())
+                .distinct()
+                .toList();
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        List<EventRole> organizers = eventRoleRepository.findByEventIdInAndRoleWithMember(
+                eventIds, EventRoleType.ORGANIZER);
+        return EventMapper.indexOrganizersByEventId(organizers);
     }
 }

@@ -5,12 +5,18 @@ import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.BoothCategoryDefinition;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventRole;
+import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.entity.Status;
+import CS.back.domain.member.entity.Member;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -101,18 +107,33 @@ public class EventMapper {
         dto.setIsPublic(!Boolean.FALSE.equals(event.getIsPublic()));
 
         if (event.getEventRoles() != null) {
-            for (CS.back.domain.event.entity.EventRole role : event.getEventRoles()) {
-                if (role.getRole() == CS.back.domain.event.entity.EventRoleType.ORGANIZER) {
-                    var host = role.getMember();
-                    dto.setHostId(host.getId());
-                    dto.setHostName(host.getName());
-                    dto.setHostProfileImageUrl(host.getProfileImageUrl());
+            for (EventRole role : event.getEventRoles()) {
+                if (role.getRole() == EventRoleType.ORGANIZER) {
+                    applyOrganizerHost(dto, role.getMember());
                     break;
                 }
             }
         }
 
         return dto;
+    }
+
+    public static void applyOrganizerHost(EventResponseDto dto, Member host) {
+        if (dto == null || host == null) {
+            return;
+        }
+        dto.setHostId(host.getId());
+        dto.setHostName(host.getName());
+        dto.setHostProfileImageUrl(host.getProfileImageUrl());
+    }
+
+    public static Map<Long, EventRole> indexOrganizersByEventId(Collection<EventRole> organizers) {
+        if (organizers == null || organizers.isEmpty()) {
+            return Map.of();
+        }
+        return organizers.stream()
+                .filter(er -> er.getEvent() != null && er.getEvent().getId() != null)
+                .collect(Collectors.toMap(er -> er.getEvent().getId(), Function.identity(), (a, b) -> a));
     }
 
     public static Status resolveStatusBySchedule(LocalDateTime startDate, LocalDateTime endDate, LocalDateTime now) {

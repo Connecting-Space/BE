@@ -2,8 +2,11 @@ package CS.back.domain.eventBookmark.service;
 
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.entity.EventRole;
+import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.eventBookmark.dto.EventBookmarkResponseDto;
 import CS.back.domain.eventBookmark.entity.EventBookmark;
 import CS.back.domain.eventBookmark.repository.EventBookmarkRepository;
@@ -19,6 +22,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +31,7 @@ public class EventBookmarkServiceImpl implements EventBookmarkService {
 
     private final EventBookmarkRepository eventBookmarkRepository;
     private final EventRepository eventRepository;
+    private final EventRoleRepository eventRoleRepository;
     private final MemberRepository memberRepository;
 
     @Override
@@ -80,7 +86,29 @@ public class EventBookmarkServiceImpl implements EventBookmarkService {
                 Sort.by(Sort.Direction.DESC, "createdAt")
         );
 
-        return eventBookmarkRepository.findAllByMemberId(memberId, pageable)
-                .map(bookmark -> EventMapper.toResponseDto(bookmark.getEvent()));
+        Page<EventBookmark> bookmarks = eventBookmarkRepository.findAllByMemberId(memberId, pageable);
+        Map<Long, EventRole> organizersByEventId = loadOrganizersByEventId(bookmarks.getContent());
+
+        return bookmarks.map(bookmark -> {
+            EventResponseDto dto = EventMapper.toResponseDto(bookmark.getEvent());
+            EventRole organizer = organizersByEventId.get(bookmark.getEvent().getId());
+            if (organizer != null) {
+                EventMapper.applyOrganizerHost(dto, organizer.getMember());
+            }
+            return dto;
+        });
+    }
+
+    private Map<Long, EventRole> loadOrganizersByEventId(List<EventBookmark> bookmarks) {
+        List<Long> eventIds = bookmarks.stream()
+                .map(b -> b.getEvent().getId())
+                .distinct()
+                .toList();
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        List<EventRole> organizers = eventRoleRepository.findByEventIdInAndRoleWithMember(
+                eventIds, EventRoleType.ORGANIZER);
+        return EventMapper.indexOrganizersByEventId(organizers);
     }
 }

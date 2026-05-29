@@ -25,10 +25,6 @@ public interface EventLikeRepository extends JpaRepository<EventLike,Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from EventLike el where el.event.id = :eventId")
     void deleteByEvent_Id(@Param("eventId") Long eventId);
-    @EntityGraph(attributePaths = {
-            "event",
-            "event.eventRoles",
-            "event.eventRoles.member"
-    })
+    @EntityGraph(attributePaths = "event")
     Page<EventLike> findAllByMemberId(Long memberId, Pageable pageable);
 }

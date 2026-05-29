@@ -2,6 +2,7 @@ package CS.back.domain.event.repository;
 
 import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.entity.EventRoleId;
+import CS.back.domain.event.entity.EventRoleType;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,6 +20,16 @@ public interface EventRoleRepository extends JpaRepository<EventRole, EventRoleI
             where er.event.id = :eventId
             """)
     List<EventRole> findByEventIdWithMember(@Param("eventId") Long eventId);
+
+    @Query(
+            """
+            select er from EventRole er
+            join fetch er.member
+            where er.event.id in :eventIds
+              and er.role = :role
+            """)
+    List<EventRole> findByEventIdInAndRoleWithMember(
+            @Param("eventIds") Collection<Long> eventIds, @Param("role") EventRoleType role);
 
     @Modifying
     @Transactional
