@@ -2,6 +2,7 @@ package CS.back.domain.comment.repository;
 
 import CS.back.domain.comment.entity.Comment;
 import CS.back.global.entity.TargetType;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
@@ -120,4 +121,33 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
               and c.deletedAt is null
             """)
     boolean existsRootBoothCommentWithoutEventContext(@Param("tt") TargetType tt, @Param("boothId") Long boothId);
+
+    @Query("""
+            select c.eventId as eventId, count(c) as cnt
+            from Comment c
+            where c.targetType = :tt
+              and c.targetId = :boothId
+              and c.deletedAt is null
+            group by c.eventId
+            """)
+    List<EventCommentCountProjection> countBoothCommentsGroupByEventId(
+            @Param("tt") TargetType tt, @Param("boothId") Long boothId);
+
+    long countByTargetTypeAndTargetIdAndDeletedAtIsNull(TargetType targetType, Long targetId);
+
+    @Query("""
+            select c.createdAt
+            from Comment c
+            where c.targetType = :tt
+              and c.targetId = :boothId
+              and c.deletedAt is null
+            """)
+    List<LocalDateTime> findCreatedAtByActiveBoothComments(
+            @Param("tt") TargetType tt, @Param("boothId") Long boothId);
+
+    interface EventCommentCountProjection {
+        Long getEventId();
+
+        Long getCnt();
+    }
 }

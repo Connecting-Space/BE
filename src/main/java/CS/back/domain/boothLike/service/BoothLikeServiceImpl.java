@@ -13,6 +13,7 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,26 +37,25 @@ public class BoothLikeServiceImpl implements BoothLikeService {
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
 
-        if (boothLikeRepository.existsByMemberIdAndBoothId(memberId, boothId)) {
+        Long resolvedEventId = resolveEventContext(booth, eventId);
+
+        Optional<BoothLike> existing = boothLikeRepository.findByMemberIdAndBoothId(memberId, boothId);
+        if (existing.isPresent()) {
+            BoothLike row = existing.get();
+            if (row.getEventId() == null && resolvedEventId != null) {
+                row.setEventId(resolvedEventId);
+                boothLikeRepository.save(row);
+            }
             long likeCount = effectiveLikeCount(booth);
             return new BoothLikeResponseDto(boothId, true, likeCount);
         }
 
-        boothLikeRepository.saveAndFlush(new BoothLike(booth, member));
+        boothLikeRepository.saveAndFlush(new BoothLike(booth, member, resolvedEventId));
         booth.increaseLikesCount();
         boothRepository.save(booth);
-        final Long eventIdForAnalytics;
-        if (eventId != null) {
-            boolean linked = booth.getEvents().stream().anyMatch(e -> e.getId().equals(eventId));
-            if (!linked) {
-                throw new ApiException(ErrorCode.BAD_REQUEST, "Booth is not linked to the given event");
-            }
-            eventIdForAnalytics = eventId;
-        } else {
-            eventIdForAnalytics = booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
-        }
+
         analyticsLogService.track(
-                eventIdForAnalytics,
+                resolvedEventId,
                 boothId,
                 memberId,
                 analyticsLogService.resolveVisitorUuid(null, request),
@@ -97,6 +97,18 @@ public class BoothLikeServiceImpl implements BoothLikeService {
         boolean liked =
                 memberId != null && boothLikeRepository.existsByMemberIdAndBoothId(memberId, boothId);
         return new BoothLikeStatusDto(liked, likeCount);
+    }
+
+    /** 댓글 eventId 맥락과 동일: 요청 eventId → 연결 이벤트 검증 → 없으면 첫 연결 이벤트 */
+    private static Long resolveEventContext(Booth booth, Long eventId) {
+        if (eventId != null) {
+            boolean linked = booth.getEvents().stream().anyMatch(e -> e.getId().equals(eventId));
+            if (!linked) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "Booth is not linked to the given event");
+            }
+            return eventId;
+        }
+        return booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
     }
 
     private static long effectiveLikeCount(Booth booth) {

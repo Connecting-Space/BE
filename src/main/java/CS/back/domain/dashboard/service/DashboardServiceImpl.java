@@ -5,6 +5,7 @@ import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
+import CS.back.domain.boothLike.repository.BoothLikeRepository;
 import CS.back.domain.comment.entity.Comment;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.dashboard.dto.BoothOperatorDashboardResponseDto;
@@ -67,6 +68,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final AnalyticsLogRepository analyticsLogRepository;
     private final EventRepository eventRepository;
     private final BoothRepository boothRepository;
+    private final BoothLikeRepository boothLikeRepository;
     private final CommentRepository commentRepository;
 
     @Override
@@ -220,7 +222,7 @@ public class DashboardServiceImpl implements DashboardService {
         long cooldownTotalViewUsers = countBoothSessionViews(boothId);
         long totalViews = analyticsLogRepository.countByBoothAndActionTypes(
                 boothId, List.of(AnalyticsActionType.BOOTH_VIEW));
-        long totalInteractions = analyticsLogRepository.countByBoothAndActionTypes(boothId, BOOTH_INTERACTION_ACTIONS);
+        long totalInteractions = countBoothLikeAndCommentInteractions(boothId);
         long imageClickOrExpandCount = analyticsLogRepository.countByBoothAndActionTypes(
                 boothId, List.of(AnalyticsActionType.IMAGE_CLICK));
         List<AnalyticsLog> linkLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
@@ -248,21 +250,19 @@ public class DashboardServiceImpl implements DashboardService {
                         .toList();
         List<AnalyticsLog> viewLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
                 boothId, List.of(AnalyticsActionType.BOOTH_VIEW));
-        List<AnalyticsLog> interactionLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
-                boothId, BOOTH_INTERACTION_ACTIONS);
         List<DashboardTrendPointDto> dailyViewTrend = buildDailyTrend(viewLogs, 7);
         List<DashboardTrendPointDto> dailyViewTrend30 = buildDailyTrend(viewLogs, 30);
         List<DashboardTrendPointDto> weeklyViewTrend = buildWeeklyTrend(viewLogs, 4);
-        List<DashboardTrendPointDto> dailyInteractionTrend = buildDailyTrend(interactionLogs, 7);
-        List<DashboardTrendPointDto> dailyInteractionTrend30 = buildDailyTrend(interactionLogs, 30);
-        List<DashboardTrendPointDto> weeklyInteractionTrend = buildWeeklyTrend(interactionLogs, 4);
+        Map<LocalDate, Long> interactionByDay = countBoothInteractionByDay(boothId);
+        Map<LocalDate, Long> interactionByWeek = countBoothInteractionByWeekStart(boothId);
+        List<DashboardTrendPointDto> dailyInteractionTrend = buildDailyTrend(interactionByDay, 7);
+        List<DashboardTrendPointDto> dailyInteractionTrend30 = buildDailyTrend(interactionByDay, 30);
+        List<DashboardTrendPointDto> weeklyInteractionTrend = buildWeeklyTrend(interactionByWeek, 4);
 
         Map<LocalDate, Long> viewByDay = countByDay(viewLogs);
-        Map<LocalDate, Long> interactionByDay = countByDay(interactionLogs);
         LocalDate today = LocalDate.now();
         LocalDate thisWeekStart = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
         Map<LocalDate, Long> viewByWeek = countByWeekStart(viewLogs);
-        Map<LocalDate, Long> interactionByWeek = countByWeekStart(interactionLogs);
 
         long cur7v = sumDailyRange(viewByDay, today, 6, 0);
         long prev7v = sumDailyRange(viewByDay, today, 13, 7);
@@ -303,6 +303,82 @@ public class DashboardServiceImpl implements DashboardService {
                 .viewTrendChangePct4w(percentChange(prev4wv, cur4wv))
                 .interactionTrendChangePct4w(percentChange(prev4wi, cur4wi))
                 .build();
+    }
+
+    /** 부스 대시보드 상호작용 = booth_like + 삭제 반영된 부스 댓글 (링크·클릭·공유 로그 제외) */
+    private long countBoothLikeAndCommentInteractions(Long boothId) {
+        return boothLikeRepository.countByBoothId(boothId)
+                + commentRepository.countByTargetTypeAndTargetIdAndDeletedAtIsNull(TargetType.BOOTH, boothId);
+    }
+
+    private Map<LocalDate, Long> countBoothInteractionByDay(Long boothId) {
+        Map<LocalDate, Long> countByDay = new HashMap<>();
+        mergeCreatedAtIntoDayMap(countByDay, boothLikeRepository.findCreatedAtByBoothId(boothId));
+        mergeCreatedAtIntoDayMap(
+                countByDay, commentRepository.findCreatedAtByActiveBoothComments(TargetType.BOOTH, boothId));
+        return countByDay;
+    }
+
+    private Map<LocalDate, Long> countBoothInteractionByWeekStart(Long boothId) {
+        Map<LocalDate, Long> countByWeekStart = new HashMap<>();
+        mergeCreatedAtIntoWeekMap(countByWeekStart, boothLikeRepository.findCreatedAtByBoothId(boothId));
+        mergeCreatedAtIntoWeekMap(
+                countByWeekStart, commentRepository.findCreatedAtByActiveBoothComments(TargetType.BOOTH, boothId));
+        return countByWeekStart;
+    }
+
+    private void mergeCreatedAtIntoDayMap(Map<LocalDate, Long> countByDay, List<LocalDateTime> timestamps) {
+        if (timestamps == null) {
+            return;
+        }
+        for (LocalDateTime ts : timestamps) {
+            if (ts == null) {
+                continue;
+            }
+            LocalDate day = ts.toLocalDate();
+            countByDay.put(day, countByDay.getOrDefault(day, 0L) + 1L);
+        }
+    }
+
+    private void mergeCreatedAtIntoWeekMap(Map<LocalDate, Long> countByWeekStart, List<LocalDateTime> timestamps) {
+        if (timestamps == null) {
+            return;
+        }
+        for (LocalDateTime ts : timestamps) {
+            if (ts == null) {
+                continue;
+            }
+            LocalDate weekStart =
+                    ts.toLocalDate().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            countByWeekStart.put(weekStart, countByWeekStart.getOrDefault(weekStart, 0L) + 1L);
+        }
+    }
+
+    private List<DashboardTrendPointDto> buildDailyTrend(Map<LocalDate, Long> countByDay, int days) {
+        LocalDate today = LocalDate.now();
+        List<DashboardTrendPointDto> points = new ArrayList<>();
+        for (int i = days - 1; i >= 0; i--) {
+            LocalDate day = today.minusDays(i);
+            points.add(DashboardTrendPointDto.builder()
+                    .label(day.format(DAY_LABEL_FORMATTER))
+                    .value(countByDay.getOrDefault(day, 0L))
+                    .build());
+        }
+        return points;
+    }
+
+    private List<DashboardTrendPointDto> buildWeeklyTrend(Map<LocalDate, Long> countByWeekStart, int weeks) {
+        LocalDate thisWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        List<DashboardTrendPointDto> points = new ArrayList<>();
+        for (int i = weeks - 1; i >= 0; i--) {
+            LocalDate weekStart = thisWeekStart.minusWeeks(i);
+            LocalDate weekEnd = weekStart.plusDays(6);
+            points.add(DashboardTrendPointDto.builder()
+                    .label(weekStart.format(DAY_LABEL_FORMATTER) + "~" + weekEnd.format(DAY_LABEL_FORMATTER))
+                    .value(countByWeekStart.getOrDefault(weekStart, 0L))
+                    .build());
+        }
+        return points;
     }
 
     private Map<LocalDate, Long> countByDay(List<AnalyticsLog> logs) {
@@ -361,34 +437,11 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     private List<DashboardTrendPointDto> buildDailyTrend(List<AnalyticsLog> logs, int days) {
-        LocalDate today = LocalDate.now();
-        Map<LocalDate, Long> countByDay = countByDay(logs);
-
-        List<DashboardTrendPointDto> points = new java.util.ArrayList<>();
-        for (int i = days - 1; i >= 0; i--) {
-            LocalDate day = today.minusDays(i);
-            points.add(DashboardTrendPointDto.builder()
-                    .label(day.format(DAY_LABEL_FORMATTER))
-                    .value(countByDay.getOrDefault(day, 0L))
-                    .build());
-        }
-        return points;
+        return buildDailyTrend(countByDay(logs), days);
     }
 
     private List<DashboardTrendPointDto> buildWeeklyTrend(List<AnalyticsLog> logs, int weeks) {
-        LocalDate thisWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
-        Map<LocalDate, Long> countByWeekStart = countByWeekStart(logs);
-
-        List<DashboardTrendPointDto> points = new java.util.ArrayList<>();
-        for (int i = weeks - 1; i >= 0; i--) {
-            LocalDate weekStart = thisWeekStart.minusWeeks(i);
-            LocalDate weekEnd = weekStart.plusDays(6);
-            points.add(DashboardTrendPointDto.builder()
-                    .label(weekStart.format(DAY_LABEL_FORMATTER) + "~" + weekEnd.format(DAY_LABEL_FORMATTER))
-                    .value(countByWeekStart.getOrDefault(weekStart, 0L))
-                    .build());
-        }
-        return points;
+        return buildWeeklyTrend(countByWeekStart(logs), weeks);
     }
 
     private String resolveBoothName(Map<Long, Booth> boothMap, Long boothId) {
@@ -501,20 +554,18 @@ public class DashboardServiceImpl implements DashboardService {
 
     private List<BoothOperatorDashboardResponseDto.EventEngagementDto> buildEngagementsByEvent(Long boothId) {
         Map<Long, Long> likesByEvent = new HashMap<>();
-        for (AnalyticsLogRepository.EventActionCountProjection row :
-                analyticsLogRepository.countByBoothIdAndActionTypeGroupByEventId(
-                        boothId, AnalyticsActionType.BOOTH_LIKE)) {
+        for (BoothLikeRepository.EventLikeCountProjection row :
+                boothLikeRepository.countByBoothIdGroupByEventId(boothId)) {
             likesByEvent.put(row.getEventId(), row.getCnt() == null ? 0L : row.getCnt());
         }
-        Map<Long, Long> analyticsCommentsByEvent = new HashMap<>();
-        for (AnalyticsLogRepository.EventActionCountProjection row :
-                analyticsLogRepository.countByBoothIdAndActionTypeGroupByEventId(
-                        boothId, AnalyticsActionType.COMMENT)) {
-            analyticsCommentsByEvent.put(row.getEventId(), row.getCnt() == null ? 0L : row.getCnt());
+        Map<Long, Long> commentsByEvent = new HashMap<>();
+        for (CommentRepository.EventCommentCountProjection row :
+                commentRepository.countBoothCommentsGroupByEventId(TargetType.BOOTH, boothId)) {
+            commentsByEvent.put(row.getEventId(), row.getCnt() == null ? 0L : row.getCnt());
         }
 
-        LinkedHashSet<Long> nonNullEventOrder = new LinkedHashSet<>();
         Booth booth = boothRepository.findById(boothId).orElse(null);
+        LinkedHashSet<Long> nonNullEventOrder = new LinkedHashSet<>();
         if (booth != null && booth.getEvents() != null) {
             for (Event ev : booth.getEvents()) {
                 if (ev.getId() != null) {
@@ -527,8 +578,13 @@ public class DashboardServiceImpl implements DashboardService {
                 nonNullEventOrder.add(eid);
             }
         }
+        for (Long eid : boothLikeRepository.findDistinctEventIdsForBoothLikes(boothId)) {
+            if (eid != null) {
+                nonNullEventOrder.add(eid);
+            }
+        }
         likesByEvent.keySet().stream().filter(Objects::nonNull).forEach(nonNullEventOrder::add);
-        analyticsCommentsByEvent.keySet().stream().filter(Objects::nonNull).forEach(nonNullEventOrder::add);
+        commentsByEvent.keySet().stream().filter(Objects::nonNull).forEach(nonNullEventOrder::add);
 
         List<BoothOperatorDashboardResponseDto.EventEngagementDto> out = new ArrayList<>();
         for (Long eventId : nonNullEventOrder) {
@@ -537,12 +593,12 @@ public class DashboardServiceImpl implements DashboardService {
                     .map(e -> e.getTitle() != null ? e.getTitle().trim() : "")
                     .filter(t -> !t.isBlank())
                     .orElse("이벤트 #" + eventId);
-            out.add(buildOneEngagement(boothId, eventId, title, likesByEvent, analyticsCommentsByEvent));
+            out.add(buildOneEngagement(boothId, eventId, title, likesByEvent, commentsByEvent));
         }
 
         boolean nullBucket =
                 likesByEvent.getOrDefault(null, 0L) > 0L
-                        || analyticsCommentsByEvent.getOrDefault(null, 0L) > 0L
+                        || commentsByEvent.getOrDefault(null, 0L) > 0L
                         || commentRepository.existsRootBoothCommentWithoutEventContext(TargetType.BOOTH, boothId);
         if (nullBucket) {
             out.add(
@@ -551,7 +607,7 @@ public class DashboardServiceImpl implements DashboardService {
                             null,
                             "이벤트 미지정 (누적)",
                             likesByEvent,
-                            analyticsCommentsByEvent));
+                            commentsByEvent));
         }
         return out;
     }
@@ -561,9 +617,9 @@ public class DashboardServiceImpl implements DashboardService {
             Long eventId,
             String eventTitle,
             Map<Long, Long> likesByEvent,
-            Map<Long, Long> analyticsCommentsByEvent) {
+            Map<Long, Long> commentsByEvent) {
         long likeCount = likesByEvent.getOrDefault(eventId, 0L);
-        long analyticsCommentCount = analyticsCommentsByEvent.getOrDefault(eventId, 0L);
+        long commentCount = commentsByEvent.getOrDefault(eventId, 0L);
         List<Comment> rows =
                 commentRepository.findRecentRootBoothCommentsForEventContext(
                         TargetType.BOOTH, boothId, eventId, PageRequest.of(0, 20));
@@ -590,7 +646,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .eventId(eventId)
                 .eventTitle(eventTitle)
                 .likeCount(likeCount)
-                .analyticsCommentCount(analyticsCommentCount)
+                .commentCount(commentCount)
                 .recentComments(snippets)
                 .build();
     }

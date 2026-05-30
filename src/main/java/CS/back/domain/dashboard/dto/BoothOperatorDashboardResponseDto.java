@@ -8,8 +8,8 @@ import lombok.Getter;
 @Builder
 public class BoothOperatorDashboardResponseDto {
     /**
-     * 이벤트별 좋아요·댓글 활동(분석 로그) 및 해당 맥락의 최근 댓글 요약. eventId 가 null 인 행은
-     * «이벤트 미지정» 누적(구버전 클라이언트 등)입니다.
+     * 이벤트별 좋아요·댓글(booth_like·comment 의 event_id 맥락) 및 해당 맥락의 최근 댓글 요약.
+     * eventId 가 null 인 행은 «이벤트 미지정» 누적(구 데이터·맥락 없이 작성된 활동)입니다.
      */
     private List<EventEngagementDto> engagementsByEvent;
 
@@ -17,6 +17,7 @@ public class BoothOperatorDashboardResponseDto {
     private long uniqueViewUsers;
     private long cooldownTotalViewUsers;
     private long totalViews;
+    /** booth_like + 부스 댓글(삭제 제외). 링크·이미지·공유 클릭 미포함 */
     private long totalInteractions;
     private long imageClickOrExpandCount;
     private long externalLinkClickCount;
@@ -52,7 +53,8 @@ public class BoothOperatorDashboardResponseDto {
         private Long eventId;
         private String eventTitle;
         private long likeCount;
-        private long analyticsCommentCount;
+        /** 삭제되지 않은 부스 댓글(루트·답글 포함), eventId 맥락별 */
+        private long commentCount;
         private List<RecentCommentSnippetDto> recentComments;
     }
 
