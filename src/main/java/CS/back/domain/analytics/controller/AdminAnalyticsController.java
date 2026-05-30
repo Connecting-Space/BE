@@ -1,6 +1,7 @@
 package CS.back.domain.analytics.controller;
 
 import CS.back.domain.analytics.dto.AdminAnalyticsLogPageResponseDto;
+import CS.back.domain.analytics.dto.AdminAnalyticsOverviewResponseDto;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AdminAnalyticsAccessLogService;
 import CS.back.domain.analytics.service.AdminAnalyticsService;
@@ -49,6 +50,25 @@ public class AdminAnalyticsController {
                         actorKey,
                         page,
                         size);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, response);
+    }
+
+    @GetMapping("/overview")
+    @PreAuthorize("@auth.isAdmin(#memberId)")
+    public ResponseEntity<ApiResponse<AdminAnalyticsOverviewResponseDto>> getOverview(
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(required = false) Long eventId,
+            @RequestParam(required = false) Long boothId,
+            @RequestParam(required = false) AnalyticsActionType actionType,
+            @RequestParam(required = false) Long memberFilterId,
+            @RequestParam(required = false) String visitorUuid,
+            @RequestParam(required = false) String actorKey) {
+        adminAnalyticsAccessLogService.logAccess(
+                memberId,
+                "overview eventId=%s, boothId=%s, actionType=%s".formatted(eventId, boothId, actionType));
+        AdminAnalyticsOverviewResponseDto response =
+                adminAnalyticsService.getOverview(
+                        eventId, boothId, actionType, memberFilterId, visitorUuid, actorKey);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 }

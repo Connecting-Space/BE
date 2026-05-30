@@ -210,4 +210,211 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
 
         Long getCnt();
     }
+
+    interface AdminDayCountProjection {
+        java.sql.Date getDay();
+
+        Long getCnt();
+    }
+
+    interface AdminActionCountProjection {
+        String getActionType();
+
+        Long getCnt();
+    }
+
+    interface AdminTopEventProjection {
+        Long getEventId();
+
+        Long getCnt();
+    }
+
+    interface AdminTopBoothProjection {
+        Long getBoothId();
+
+        Long getCnt();
+    }
+
+    @Query(
+            value =
+                    """
+            SELECT DATE(l.created_at) AS day, COUNT(l.id) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND l.action_type IN (:actionTypes)
+            GROUP BY DATE(l.created_at)
+            ORDER BY day
+            """,
+            nativeQuery = true)
+    List<AdminDayCountProjection> countByDayForAdminFilters(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey,
+            @Param("actionTypes") Collection<String> actionTypes);
+
+    @Query(
+            value =
+                    """
+            SELECT l.action_type AS actionType, COUNT(l.id) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+            GROUP BY l.action_type
+            ORDER BY cnt DESC
+            """,
+            nativeQuery = true)
+    List<AdminActionCountProjection> countByActionTypeForAdminFilters(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey);
+
+    @Query(
+            value =
+                    """
+            SELECT COUNT(l.id) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+            """,
+            nativeQuery = true)
+    long countAllLogsForAdminFilters(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey);
+
+    @Query(
+            value =
+                    """
+            SELECT COUNT(l.id) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND l.action_type IN (:actionTypes)
+            """,
+            nativeQuery = true)
+    long countLogsForAdminFilters(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey,
+            @Param("actionTypes") Collection<String> actionTypes);
+
+    @Query(
+            value =
+                    """
+            SELECT COUNT(DISTINCT l.actor_key) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+            """,
+            nativeQuery = true)
+    long countDistinctActorsForAdminFilters(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey);
+
+    @Query(
+            value =
+                    """
+            SELECT l.event_id AS eventId, COUNT(l.id) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND l.event_id IS NOT NULL
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND l.action_type IN (:actionTypes)
+            GROUP BY l.event_id
+            ORDER BY cnt DESC
+            LIMIT :limit
+            """,
+            nativeQuery = true)
+    List<AdminTopEventProjection> findTopEventsByViewsForAdmin(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey,
+            @Param("actionTypes") Collection<String> actionTypes,
+            @Param("limit") int limit);
+
+    @Query(
+            value =
+                    """
+            SELECT l.booth_id AS boothId, COUNT(l.id) AS cnt
+            FROM analytics_log l
+            WHERE l.created_at >= :since
+              AND l.booth_id IS NOT NULL
+              AND (:eventId IS NULL OR l.event_id = :eventId)
+              AND (:boothId IS NULL OR l.booth_id = :boothId)
+              AND (:actionType IS NULL OR l.action_type = :actionType)
+              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
+              AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND l.action_type IN (:actionTypes)
+            GROUP BY l.booth_id
+            ORDER BY cnt DESC
+            LIMIT :limit
+            """,
+            nativeQuery = true)
+    List<AdminTopBoothProjection> findTopBoothsForAdmin(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") String actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey,
+            @Param("actionTypes") Collection<String> actionTypes,
+            @Param("limit") int limit);
 }
