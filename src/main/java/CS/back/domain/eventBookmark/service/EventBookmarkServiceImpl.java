@@ -5,6 +5,7 @@ import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
+import CS.back.domain.event.service.EventService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.eventBookmark.dto.EventBookmarkResponseDto;
@@ -33,6 +34,7 @@ public class EventBookmarkServiceImpl implements EventBookmarkService {
     private final EventRepository eventRepository;
     private final EventRoleRepository eventRoleRepository;
     private final MemberRepository memberRepository;
+    private final EventService eventService;
 
     @Override
     @Transactional
@@ -90,8 +92,10 @@ public class EventBookmarkServiceImpl implements EventBookmarkService {
         Map<Long, EventRole> organizersByEventId = loadOrganizersByEventId(bookmarks.getContent());
 
         return bookmarks.map(bookmark -> {
-            EventResponseDto dto = EventMapper.toResponseDto(bookmark.getEvent());
-            EventRole organizer = organizersByEventId.get(bookmark.getEvent().getId());
+            Event event = bookmark.getEvent();
+            EventResponseDto dto = EventMapper.toResponseDto(event);
+            dto.setTotalBooths(eventService.countLinkedBoothsForEvent(event.getId()));
+            EventRole organizer = organizersByEventId.get(event.getId());
             if (organizer != null) {
                 EventMapper.applyOrganizerHost(dto, organizer.getMember());
             }

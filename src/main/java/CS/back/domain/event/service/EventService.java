@@ -19,4 +19,7 @@ public interface EventService {
     EventResponseDto getEvent(Long eventId, Long requesterMemberId);
     List<EventResponseDto> getEventsByMemberId(Long memberId);
     List<BoothResponseDto> getBoothsByEventId(Long eventId);
+
+    /** 연결 부스 id 집합 크기 — 목록 카드 표시용 */
+    int countLinkedBoothsForEvent(Long eventId);
 }

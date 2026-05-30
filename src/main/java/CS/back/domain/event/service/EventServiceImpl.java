@@ -248,6 +248,7 @@ public class EventServiceImpl implements EventService {
     private EventResponseDto toResponseDtoWithCooldownViews(Event event) {
         EventResponseDto dto = EventMapper.toResponseDto(event);
         dto.setCooldownViewCount(dashboardService.countCooldownAppliedEventViews(event.getId()));
+        dto.setTotalBooths(collectLinkedBoothIds(event).size());
         return dto;
     }
 
@@ -268,11 +269,31 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    public int countLinkedBoothsForEvent(Long eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
+        return collectLinkedBoothIds(event).size();
+    }
+
+    @Override
     public List<BoothResponseDto> getBoothsByEventId(Long eventId) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
 
+        Set<Long> boothIdSet = collectLinkedBoothIds(event);
+
+        if (boothIdSet.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> boothIds = new ArrayList<>(boothIdSet);
+        List<BoothResponseDto> dtos = boothRepository.findBoothDtosByBoothIds(boothIds);
+        return enrichBoothDtos(dtos);
+    }
+
+    private Set<Long> collectLinkedBoothIds(Event event) {
         Set<Long> boothIdSet = new LinkedHashSet<>();
 
         boothRepository.findBoothDtosByEventId(event.getId()).stream()
@@ -286,13 +307,7 @@ public class EventServiceImpl implements EventService {
 
         resolveMapJson(event).ifPresent(mapJson -> boothIdSet.addAll(mapLayoutPatcher.collectPlacedBoothIdsFromMapJson(mapJson)));
 
-        if (boothIdSet.isEmpty()) {
-            return List.of();
-        }
-
-        List<Long> boothIds = new ArrayList<>(boothIdSet);
-        List<BoothResponseDto> dtos = boothRepository.findBoothDtosByBoothIds(boothIds);
-        return enrichBoothDtos(dtos);
+        return boothIdSet;
     }
 
     private Optional<String> resolveMapJson(Event event) {

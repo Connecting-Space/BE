@@ -8,6 +8,7 @@ import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
+import CS.back.domain.event.service.EventService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.eventLike.dto.EventLikeResponseDto;
@@ -39,6 +40,7 @@ public class EventLikeServiceImpl implements EventLikeService {
     private final MemberRepository memberRepository;
     private final AnalyticsLogService analyticsLogService;
     private final DashboardService dashboardService;
+    private final EventService eventService;
     private final HttpServletRequest request;
 
     /**
@@ -135,6 +137,7 @@ public class EventLikeServiceImpl implements EventLikeService {
             Event event = like.getEvent();
             EventResponseDto dto = EventMapper.toResponseDto(event);
             dto.setCooldownViewCount(dashboardService.countCooldownAppliedEventViews(event.getId()));
+            dto.setTotalBooths(eventService.countLinkedBoothsForEvent(event.getId()));
             EventRole organizer = organizersByEventId.get(event.getId());
             if (organizer != null) {
                 EventMapper.applyOrganizerHost(dto, organizer.getMember());

@@ -56,4 +56,10 @@ public class EventResponseDto {
 
     /** 관리자 비공개 처리 여부. false면 일반 사용자에게 비노출 */
     private Boolean isPublic;
+
+    /**
+     * 이벤트에 연결된 부스 수 (M:N + 슬롯 배정 + 배치도 linkedBoothId 합집합).
+     * {@link CS.back.domain.event.service.EventService#getBoothsByEventId(Long)}와 동일 기준.
+     */
+    private Integer totalBooths;
 }
