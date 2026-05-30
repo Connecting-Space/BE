@@ -24,6 +24,8 @@ public class CommentResponseDto {
     private boolean isDeleted;
     /** 내용이 한 번이라도 수정된 경우 */
     private boolean edited;
+    /** 작성 시각(서버 로컬, ISO-8601). 프론트는 KST 기준 상대 시각으로 표시 */
+    private String createdAt;
     /** 부스 댓글의 이벤트 맥락(없으면 null) */
     private Long eventId;
 

@@ -23,8 +23,9 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
-import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -233,6 +234,7 @@ public class CommentServiceImpl implements CommentService {
                         rra.isMine,
                         rra.isDeleted,
                         rep.getEditedAt() != null,
+                        formatCreatedAt(rep.getCreatedAt()),
                         rep.getEventId()
                 ));
             }
@@ -247,6 +249,7 @@ public class CommentServiceImpl implements CommentService {
                     ra.isMine,
                     ra.isDeleted,
                     root.getEditedAt() != null,
+                    formatCreatedAt(root.getCreatedAt()),
                     root.getEventId()
             ));
         }
@@ -332,8 +335,13 @@ public class CommentServiceImpl implements CommentService {
                 ra.isMine,
                 ra.isDeleted,
                 comment.getEditedAt() != null,
+                formatCreatedAt(comment.getCreatedAt()),
                 comment.getEventId()
         );
+    }
+
+    private static String formatCreatedAt(LocalDateTime createdAt) {
+        return createdAt == null ? null : createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
     }
 
     private ResolvedAuthor resolveAuthor(TargetContext ctx,
