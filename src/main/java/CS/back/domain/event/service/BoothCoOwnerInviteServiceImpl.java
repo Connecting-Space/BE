@@ -1,5 +1,7 @@
 package CS.back.domain.event.service;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.dto.BoothOwnerMemberDto;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.entity.BoothOwnerMember;
@@ -19,6 +21,7 @@ import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +39,7 @@ public class BoothCoOwnerInviteServiceImpl implements BoothCoOwnerInviteService 
     private final BoothRepository boothRepository;
     private final MemberRepository memberRepository;
     private final BoothOwnerMemberRepository boothOwnerMemberRepository;
+    private final AnalyticsLogService analyticsLogService;
 
     @Override
     @Transactional
@@ -117,7 +121,7 @@ public class BoothCoOwnerInviteServiceImpl implements BoothCoOwnerInviteService 
 
     @Override
     @Transactional
-    public BoothOwnerMemberDto claim(Long memberId, BoothCoOwnerInviteClaimRequestDto body) {
+    public BoothOwnerMemberDto claim(Long memberId, BoothCoOwnerInviteClaimRequestDto body, HttpServletRequest request) {
         Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
         String hash = BoothSlotInviteTokenHasher.sha256Hex(body.getToken());
         BoothClaimInviteToken token =
@@ -145,6 +149,16 @@ public class BoothCoOwnerInviteServiceImpl implements BoothCoOwnerInviteService 
         token.setUsedAt(LocalDateTime.now());
         token.setUsedByMember(member);
         boothClaimInviteTokenRepository.save(token);
+
+        Long eventIdForLog = token.getEvent() != null ? token.getEvent().getId() : null;
+
+        analyticsLogService.trackMemberAction(
+                memberId,
+                AnalyticsActionType.BOOTH_CO_OWNER_ADDED,
+                eventIdForLog,
+                booth.getId(),
+                BoothClaimInviteType.CO_OWNER_INVITE.name(),
+                request);
 
         return BoothOwnerMemberDto.builder()
                 .memberId(member.getId())

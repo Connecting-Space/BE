@@ -21,6 +21,29 @@ public class AnalyticsLogService {
 
     private final AnalyticsLogRepository analyticsLogRepository;
 
+    /** 회원 인증·부스 운영 등 감사 로그 (actorKey = M:{memberId}) */
+    @Transactional
+    public void trackMemberAction(
+            Long memberId,
+            AnalyticsActionType actionType,
+            Long eventId,
+            Long boothId,
+            String targetKey,
+            HttpServletRequest request) {
+        if (memberId == null) {
+            return;
+        }
+        AnalyticsLog log = new AnalyticsLog();
+        log.setEventId(eventId);
+        log.setBoothId(boothId);
+        log.setMemberId(memberId);
+        log.setVisitorUuid(request != null ? resolveVisitorUuid(null, request) : null);
+        log.setActionType(actionType);
+        log.setTargetKey(normalize(targetKey));
+        log.setActorKey("M:" + memberId);
+        analyticsLogRepository.save(log);
+    }
+
     @Transactional
     public void track(
             Long eventId,

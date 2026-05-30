@@ -3,6 +3,8 @@ package CS.back.domain.event.service;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.entity.BoothClaimStatus;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.mapper.BoothMapper;
 import CS.back.domain.booth.repository.BoothOwnerMemberRepository;
 import CS.back.domain.booth.repository.BoothRepository;
@@ -21,6 +23,7 @@ import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +43,7 @@ public class BoothClaimInviteServiceImpl implements BoothClaimInviteService {
     private final MemberRepository memberRepository;
     private final EventRoleService eventRoleService;
     private final BoothOwnerMemberRepository boothOwnerMemberRepository;
+    private final AnalyticsLogService analyticsLogService;
 
     @Override
     @Transactional
@@ -130,7 +134,7 @@ public class BoothClaimInviteServiceImpl implements BoothClaimInviteService {
 
     @Override
     @Transactional
-    public BoothResponseDto claim(Long memberId, BoothClaimInviteClaimRequestDto body) {
+    public BoothResponseDto claim(Long memberId, BoothClaimInviteClaimRequestDto body, HttpServletRequest request) {
         Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
         String hash = BoothSlotInviteTokenHasher.sha256Hex(body.getToken());
         BoothClaimInviteToken token =
@@ -167,6 +171,16 @@ public class BoothClaimInviteServiceImpl implements BoothClaimInviteService {
         token.setUsedAt(LocalDateTime.now());
         token.setUsedByMember(member);
         boothClaimInviteTokenRepository.save(token);
+
+        Long eventIdForLog = event != null ? event.getId() : null;
+        analyticsLogService.trackMemberAction(
+                memberId,
+                AnalyticsActionType.BOOTH_CLAIM,
+                eventIdForLog,
+                booth.getId(),
+                BoothClaimInviteType.PRIMARY_OWNER_CLAIM.name(),
+                request);
+
         return responseDto;
     }
 

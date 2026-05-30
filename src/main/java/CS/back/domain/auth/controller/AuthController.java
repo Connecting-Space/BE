@@ -1,5 +1,6 @@
 package CS.back.domain.auth.controller;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.auth.dto.LoginRequestDto;
 import CS.back.domain.auth.dto.LoginResponseDto;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -69,6 +71,8 @@ public class AuthController {
         // 비로그인 활동 로그(visitor) -> 로그인 회원 로그(member) 병합
         String visitorUuid = analyticsLogService.resolveVisitorUuid(request.getVisitorUuid(), httpRequest);
         analyticsLogService.mergeAnonymousVisitorToMember(result.getMemberId(), visitorUuid);
+        analyticsLogService.trackMemberAction(
+                result.getMemberId(), AnalyticsActionType.MEMBER_LOGIN, null, null, null, httpRequest);
 
         // Access Token 쿠키 생성
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", accessToken)
@@ -98,8 +102,16 @@ public class AuthController {
 
     // 사용자 로그아웃
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<String>> logout(HttpServletResponse response) {
+    public ResponseEntity<ApiResponse<String>> logout(
+            @AuthenticationPrincipal Long memberId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         log.info("사용자 로그아웃 요청");
+
+        if (memberId != null) {
+            analyticsLogService.trackMemberAction(
+                    memberId, AnalyticsActionType.MEMBER_LOGOUT, null, null, null, request);
+        }
 
         // 서비스에서 로그아웃 처리
         String logoutMessage = authService.logout();
@@ -183,6 +195,8 @@ public class AuthController {
     ) {
         String pendingToken = jwtTokenProvider.resolveSocialSignupTokenFromCookie(request);
         MemberInfoResponseDto userInfo = memberService.completeSocialSignup(pendingToken, requestDto);
+        analyticsLogService.trackMemberAction(
+                userInfo.getId(), AnalyticsActionType.MEMBER_SIGNUP, null, null, "SOCIAL", request);
 
         String accessToken = jwtTokenProvider.generateAccessToken(userInfo.getId());
         String refreshToken = jwtTokenProvider.generateRefreshToken(userInfo.getId());

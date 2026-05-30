@@ -5,6 +5,7 @@ import CS.back.domain.event.dto.BoothClaimInviteClaimRequestDto;
 import CS.back.domain.event.dto.BoothClaimInviteMintRequestDto;
 import CS.back.domain.event.dto.BoothClaimInviteMintResponseDto;
 import CS.back.domain.event.dto.BoothClaimInvitePreviewDto;
+import jakarta.servlet.http.HttpServletRequest;
 
 public interface BoothClaimInviteService {
     BoothClaimInviteMintResponseDto mint(Long operatorMemberId, Long eventId, BoothClaimInviteMintRequestDto body);
@@ -13,6 +14,6 @@ public interface BoothClaimInviteService {
 
     BoothClaimInvitePreviewDto preview(String rawToken);
 
-    BoothResponseDto claim(Long memberId, BoothClaimInviteClaimRequestDto body);
+    BoothResponseDto claim(Long memberId, BoothClaimInviteClaimRequestDto body, HttpServletRequest request);
 }
 

@@ -8,6 +8,7 @@ import CS.back.domain.member.dto.MemberInfoResponseDto;
 import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
 import CS.back.domain.member.dto.MemberSignUpResponseDto;
+import jakarta.servlet.http.HttpServletRequest;
 import CS.back.domain.member.dto.MemberUpdateRequestDto;
 import CS.back.domain.member.dto.MemberWithdrawRequestDto;
 import CS.back.domain.member.dto.TempPasswordRequestDto;
@@ -15,7 +16,8 @@ import CS.back.domain.member.dto.TempPasswordResponseDto;
 import org.springframework.web.multipart.MultipartFile;
 
 public interface MemberService {
-    MemberSignUpResponseDto signUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage);
+    MemberSignUpResponseDto signUp(
+            MemberSignUpRequestDto requestDto, MultipartFile profileImage, HttpServletRequest request);
 
     MemberSignUpResponseDto adminSignUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage);
     EmailCheckResponseDto checkEmail(String email);

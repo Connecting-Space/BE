@@ -7,6 +7,8 @@ import CS.back.domain.member.dto.EmailVerificationResponseDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
 import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.member.dto.MemberSignUpResponseDto;
 import CS.back.domain.consent.entity.PolicyConsentActionType;
 import CS.back.domain.consent.service.PolicyConsentHistoryService;
@@ -45,6 +47,7 @@ import CS.back.global.security.JwtTokenProvider;
 import CS.back.global.security.signup.SocialSignupProtectionService;
 import java.security.SecureRandom;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -91,10 +94,12 @@ public class MemberServiceImpl implements MemberService {
     private final BoothSlotInviteTokenRepository boothSlotInviteTokenRepository;
     private final EvaluationRepository evaluationRepository;
     private final EvaluationAssignmentRepository evaluationAssignmentRepository;
+    private final AnalyticsLogService analyticsLogService;
 
     @Override
     @Transactional
-    public MemberSignUpResponseDto signUp(MemberSignUpRequestDto requestDto, MultipartFile profileImage) {
+    public MemberSignUpResponseDto signUp(
+            MemberSignUpRequestDto requestDto, MultipartFile profileImage, HttpServletRequest request) {
         // 이메일 중복 확인
         if (memberRepository.findByEmail(requestDto.getEmail()).isPresent()) {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
@@ -106,6 +111,14 @@ public class MemberServiceImpl implements MemberService {
         member.acceptRequiredPolicies();
         Member savedMember = memberRepository.save(member);
         policyConsentHistoryService.recordRequiredPolicyConsent(savedMember, PolicyConsentActionType.SIGN_UP);
+
+        analyticsLogService.trackMemberAction(
+                savedMember.getId(),
+                AnalyticsActionType.MEMBER_SIGNUP,
+                null,
+                null,
+                "EMAIL",
+                request);
 
         return memberMapper.toSignUpResponseDto(savedMember);
     }

@@ -52,17 +52,11 @@ public class DashboardServiceImpl implements DashboardService {
                     AnalyticsActionType.BOOTH_LIKE,
                     AnalyticsActionType.EVENT_LIKE,
                     AnalyticsActionType.COMMENT,
-                    AnalyticsActionType.SHARE,
-                    AnalyticsActionType.BOOTH_CLICK,
-                    AnalyticsActionType.IMAGE_CLICK,
                     AnalyticsActionType.EXTERNAL_LINK_CLICK);
     private static final List<AnalyticsActionType> BOOTH_INTERACTION_ACTIONS =
             List.of(
                     AnalyticsActionType.BOOTH_LIKE,
                     AnalyticsActionType.COMMENT,
-                    AnalyticsActionType.SHARE,
-                    AnalyticsActionType.BOOTH_CLICK,
-                    AnalyticsActionType.IMAGE_CLICK,
                     AnalyticsActionType.EXTERNAL_LINK_CLICK);
 
     private final AnalyticsLogRepository analyticsLogRepository;
@@ -239,8 +233,7 @@ public class DashboardServiceImpl implements DashboardService {
                         boothId, AnalyticsActionType.BOOTH_VIEW);
         long cooldownTotalViewUsers = countVisitorSessions(boothViewLogs);
         long totalInteractions = countBoothLikeAndCommentInteractions(boothId);
-        long imageClickOrExpandCount = analyticsLogRepository.countByBoothAndActionTypes(
-                boothId, List.of(AnalyticsActionType.IMAGE_CLICK));
+        long imageClickOrExpandCount = 0L;
         List<AnalyticsLog> linkLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
                 boothId, List.of(AnalyticsActionType.EXTERNAL_LINK_CLICK));
         long externalLinkClickCount = countCooldown(linkLogs);

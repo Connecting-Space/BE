@@ -17,6 +17,7 @@ import CS.back.global.exception.ApiException;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -49,9 +50,9 @@ public class MemberController {
     @PostMapping(value = "/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<MemberSignUpResponseDto>> signUp(
             @RequestPart("data") @Valid MemberSignUpRequestDto requestDto,
-            @RequestPart(value = "profileImage", required = false) MultipartFile profileImage
-    ) {
-        MemberSignUpResponseDto responseDto = memberService.signUp(requestDto, profileImage);
+            @RequestPart(value = "profileImage", required = false) MultipartFile profileImage,
+            HttpServletRequest request) {
+        MemberSignUpResponseDto responseDto = memberService.signUp(requestDto, profileImage, request);
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, responseDto);
     }
 

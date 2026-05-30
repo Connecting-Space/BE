@@ -2,6 +2,8 @@ package CS.back.domain.booth.controller;
 
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.dto.BoothOwnerMemberDto;
 import CS.back.domain.booth.service.BoothService;
@@ -31,6 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class BoothController {
 
     private final BoothService boothService;
+    private final AnalyticsLogService analyticsLogService;
 
     // 누구나 부스 생성 가능 (이벤트 연결은 별도 API로 처리)
     @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
@@ -64,18 +67,26 @@ public class BoothController {
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long boothId,
             @RequestPart("boothData") String boothData,
-            @RequestPart(value = "titleImage", required = false) MultipartFile[] titleImageFiles)
+            @RequestPart(value = "titleImage", required = false) MultipartFile[] titleImageFiles,
+            HttpServletRequest request)
             throws JsonProcessingException {
         List<MultipartFile> files = titleImageFiles == null ? List.of() : Arrays.stream(titleImageFiles).filter(f -> f != null && !f.isEmpty()).collect(Collectors.toList());
         BoothResponseDto updated = boothService.updateBooth(memberId, boothId, boothData, files).join();
+        Long eventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
+        analyticsLogService.trackMemberAction(
+                memberId, AnalyticsActionType.BOOTH_UPDATE, eventId, boothId, null, request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
     }
 
     @DeleteMapping("/delete/{boothId}")
     public ResponseEntity<ApiResponse<Void>> deleteBooth(
             @AuthenticationPrincipal Long memberId,
-            @PathVariable Long boothId) {
+            @PathVariable Long boothId,
+            HttpServletRequest request) {
+        Long eventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
         boothService.deleteBooth(memberId, boothId);
+        analyticsLogService.trackMemberAction(
+                memberId, AnalyticsActionType.BOOTH_DELETE, eventId, boothId, null, request);
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
     }
 

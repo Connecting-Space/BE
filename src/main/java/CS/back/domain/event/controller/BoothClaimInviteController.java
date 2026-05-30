@@ -6,6 +6,7 @@ import CS.back.domain.event.dto.BoothClaimInvitePreviewDto;
 import CS.back.domain.event.service.BoothClaimInviteService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -30,8 +31,10 @@ public class BoothClaimInviteController {
 
     @PostMapping("/claim")
     public ResponseEntity<ApiResponse<BoothResponseDto>> claim(
-            @AuthenticationPrincipal Long memberId, @Valid @RequestBody BoothClaimInviteClaimRequestDto body) {
-        return ApiResponse.toResponseEntity(SuccessCode.OK, boothClaimInviteService.claim(memberId, body));
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody BoothClaimInviteClaimRequestDto body,
+            HttpServletRequest request) {
+        return ApiResponse.toResponseEntity(SuccessCode.OK, boothClaimInviteService.claim(memberId, body, request));
     }
 }
 

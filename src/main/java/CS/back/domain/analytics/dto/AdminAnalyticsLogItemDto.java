@@ -1,7 +1,6 @@
 package CS.back.domain.analytics.dto;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
-import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -16,5 +15,6 @@ public class AdminAnalyticsLogItemDto {
     private String visitorUuid;
     private String actorKey;
     private String targetKey;
-    private LocalDateTime createdAt;
+    /** ISO-8601 with offset (e.g. `2026-05-30T07:57:27Z`) — DB wall clock is UTC */
+    private String createdAt;
 }
