@@ -119,4 +119,14 @@ where b.id in :boothIds
     /** Any linked event id for analytics when the client has no event context (stable choice). */
     @Query("select min(e.id) from Booth b join b.events e where b.id = :boothId")
     Optional<Long> findFirstLinkedEventIdByBoothId(@Param("boothId") Long boothId);
+
+    @Query("""
+            select case when count(b) > 0 then true else false end
+            from Booth b join b.events e
+            where b.id = :boothId and e.id = :eventId
+            """)
+    boolean existsLinkedEvent(@Param("boothId") Long boothId, @Param("eventId") Long eventId);
+
+    @Query("select e.id from Booth b join b.events e where b.id = :boothId")
+    List<Long> findLinkedEventIdsByBoothId(@Param("boothId") Long boothId);
 }

@@ -37,7 +37,7 @@ public class BoothLikeServiceImpl implements BoothLikeService {
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND));
 
-        Long resolvedEventId = resolveEventContext(booth, eventId);
+        Long resolvedEventId = resolveEventContext(boothId, eventId);
 
         Optional<BoothLike> existing = boothLikeRepository.findByMemberIdAndBoothId(memberId, boothId);
         if (existing.isPresent()) {
@@ -100,15 +100,14 @@ public class BoothLikeServiceImpl implements BoothLikeService {
     }
 
     /** 댓글 eventId 맥락과 동일: 요청 eventId → 연결 이벤트 검증 → 없으면 첫 연결 이벤트 */
-    private static Long resolveEventContext(Booth booth, Long eventId) {
+    private Long resolveEventContext(Long boothId, Long eventId) {
         if (eventId != null) {
-            boolean linked = booth.getEvents().stream().anyMatch(e -> e.getId().equals(eventId));
-            if (!linked) {
+            if (!boothRepository.existsLinkedEvent(boothId, eventId)) {
                 throw new ApiException(ErrorCode.BAD_REQUEST, "Booth is not linked to the given event");
             }
             return eventId;
         }
-        return booth.getEvents().stream().findFirst().map(e -> e.getId()).orElse(null);
+        return boothRepository.findFirstLinkedEventIdByBoothId(boothId).orElse(null);
     }
 
     private static long effectiveLikeCount(Booth booth) {

@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
 @NoArgsConstructor
@@ -42,6 +43,7 @@ public class BoothLike extends BaseEntity {
     private Member member;
 
     /** 좋아요 시점의 이벤트 맥락(대시보드·분석). 부스 단위 좋아요 1건당 1값 */
+    @Setter
     @Column(name = "event_id")
     private Long eventId;
 

@@ -564,13 +564,10 @@ public class DashboardServiceImpl implements DashboardService {
             commentsByEvent.put(row.getEventId(), row.getCnt() == null ? 0L : row.getCnt());
         }
 
-        Booth booth = boothRepository.findById(boothId).orElse(null);
         LinkedHashSet<Long> nonNullEventOrder = new LinkedHashSet<>();
-        if (booth != null && booth.getEvents() != null) {
-            for (Event ev : booth.getEvents()) {
-                if (ev.getId() != null) {
-                    nonNullEventOrder.add(ev.getId());
-                }
+        for (Long eid : boothRepository.findLinkedEventIdsByBoothId(boothId)) {
+            if (eid != null) {
+                nonNullEventOrder.add(eid);
             }
         }
         for (Long eid : commentRepository.findDistinctEventIdsForBoothComments(TargetType.BOOTH, boothId)) {
