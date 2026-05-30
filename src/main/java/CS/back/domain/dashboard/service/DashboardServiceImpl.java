@@ -84,7 +84,10 @@ public class DashboardServiceImpl implements DashboardService {
         if (!boothRepository.existsById(boothId)) {
             return 0L;
         }
-        return countBoothSessionViews(boothId);
+        List<AnalyticsLog> logs =
+                analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
+                        boothId, AnalyticsActionType.BOOTH_VIEW);
+        return countVisitorSessions(logs);
     }
 
     @Override
@@ -159,18 +162,20 @@ public class DashboardServiceImpl implements DashboardService {
                 eventId, VIEW_ACTIONS_WITH_NOTICE);
         List<AnalyticsLog> eventInteractionLogs = analyticsLogRepository.findLogsByEventAndActionTypesOrderByCreatedAt(
                 eventId, EVENT_INTERACTION_ACTIONS);
-        List<DashboardTrendPointDto> orgDailyViewTrend = buildDailyTrend(eventViewLogs, 7);
-        List<DashboardTrendPointDto> orgDailyViewTrend30 = buildDailyTrend(eventViewLogs, 30);
-        List<DashboardTrendPointDto> orgWeeklyViewTrend = buildWeeklyTrend(eventViewLogs, 4);
+        Map<LocalDate, Long> eventSessionsByDay = countVisitorSessionsByDay(eventViewLogs);
+        List<DashboardTrendPointDto> orgDailyViewTrend = buildDailyTrend(eventSessionsByDay, 7);
+        List<DashboardTrendPointDto> orgDailyViewTrend30 = buildDailyTrend(eventSessionsByDay, 30);
+        List<DashboardTrendPointDto> orgWeeklyViewTrend =
+                buildWeeklyTrend(sumDailyMapIntoWeeks(eventSessionsByDay), 4);
         List<DashboardTrendPointDto> orgDailyInteractionTrend = buildDailyTrend(eventInteractionLogs, 7);
         List<DashboardTrendPointDto> orgDailyInteractionTrend30 = buildDailyTrend(eventInteractionLogs, 30);
         List<DashboardTrendPointDto> orgWeeklyInteractionTrend = buildWeeklyTrend(eventInteractionLogs, 4);
 
-        Map<LocalDate, Long> eventViewByDay = countByDay(eventViewLogs);
+        Map<LocalDate, Long> eventViewByDay = eventSessionsByDay;
         Map<LocalDate, Long> eventIxByDay = countByDay(eventInteractionLogs);
         LocalDate today = LocalDate.now();
         LocalDate thisWeekStart = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
-        Map<LocalDate, Long> eventViewByWeek = countByWeekStart(eventViewLogs);
+        Map<LocalDate, Long> eventViewByWeek = sumDailyMapIntoWeeks(eventSessionsByDay);
         Map<LocalDate, Long> eventIxByWeek = countByWeekStart(eventInteractionLogs);
 
         long evCur7 = sumDailyRange(eventViewByDay, today, 6, 0);
@@ -186,6 +191,10 @@ public class DashboardServiceImpl implements DashboardService {
         long evPrev4w = sumWeeklyWindow(eventViewByWeek, orgOldest4w.minusWeeks(4), 4);
         long eiCur4w = sumWeeklyWindow(eventIxByWeek, orgOldest4w, 4);
         long eiPrev4w = sumWeeklyWindow(eventIxByWeek, orgOldest4w.minusWeeks(4), 4);
+
+        long orgUnique7d = countDistinctActorsInDailyRange(eventViewLogs, today, 6, 0);
+        long orgUnique30d = countDistinctActorsInDailyRange(eventViewLogs, today, 29, 0);
+        long orgUnique4w = countDistinctActorsInWeeklyRange(eventViewLogs, orgOldest4w, 4);
 
         return OrganizerDashboardResponseDto.builder()
                 .uniqueVisitors(totalParticipantUsers)
@@ -209,6 +218,12 @@ public class DashboardServiceImpl implements DashboardService {
                 .interactionTrendChangePct30d(percentChange(eiPrev30, eiCur30))
                 .viewTrendChangePct4w(percentChange(evPrev4w, evCur4w))
                 .interactionTrendChangePct4w(percentChange(eiPrev4w, eiCur4w))
+                .sessionVisitors7d(evCur7)
+                .sessionVisitors30d(evCur30)
+                .sessionVisitors4w(evCur4w)
+                .uniqueVisitors7d(orgUnique7d)
+                .uniqueVisitors30d(orgUnique30d)
+                .uniqueVisitors4w(orgUnique4w)
                 .build();
     }
 
@@ -219,9 +234,10 @@ public class DashboardServiceImpl implements DashboardService {
         }
         long uniqueViewUsers = analyticsLogRepository.countDistinctActorsByBoothAndActionType(
                 boothId, AnalyticsActionType.BOOTH_VIEW);
-        long cooldownTotalViewUsers = countBoothSessionViews(boothId);
-        long totalViews = analyticsLogRepository.countByBoothAndActionTypes(
-                boothId, List.of(AnalyticsActionType.BOOTH_VIEW));
+        List<AnalyticsLog> boothViewLogs =
+                analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
+                        boothId, AnalyticsActionType.BOOTH_VIEW);
+        long cooldownTotalViewUsers = countVisitorSessions(boothViewLogs);
         long totalInteractions = countBoothLikeAndCommentInteractions(boothId);
         long imageClickOrExpandCount = analyticsLogRepository.countByBoothAndActionTypes(
                 boothId, List.of(AnalyticsActionType.IMAGE_CLICK));
@@ -248,29 +264,28 @@ public class DashboardServiceImpl implements DashboardService {
                                         BoothOperatorDashboardResponseDto.LinkClickMetricDto::getValue)
                                 .reversed())
                         .toList();
-        List<AnalyticsLog> viewLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
-                boothId, List.of(AnalyticsActionType.BOOTH_VIEW));
-        List<DashboardTrendPointDto> dailyViewTrend = buildDailyTrend(viewLogs, 7);
-        List<DashboardTrendPointDto> dailyViewTrend30 = buildDailyTrend(viewLogs, 30);
-        List<DashboardTrendPointDto> weeklyViewTrend = buildWeeklyTrend(viewLogs, 4);
+        Map<LocalDate, Long> visitorSessionsByDay = countVisitorSessionsByDay(boothViewLogs);
+        List<DashboardTrendPointDto> dailyViewTrend = buildDailyTrend(visitorSessionsByDay, 7);
+        List<DashboardTrendPointDto> dailyViewTrend30 = buildDailyTrend(visitorSessionsByDay, 30);
+        List<DashboardTrendPointDto> weeklyViewTrend =
+                buildWeeklyTrend(sumDailyMapIntoWeeks(visitorSessionsByDay), 4);
         Map<LocalDate, Long> interactionByDay = countBoothInteractionByDay(boothId);
         Map<LocalDate, Long> interactionByWeek = countBoothInteractionByWeekStart(boothId);
         List<DashboardTrendPointDto> dailyInteractionTrend = buildDailyTrend(interactionByDay, 7);
         List<DashboardTrendPointDto> dailyInteractionTrend30 = buildDailyTrend(interactionByDay, 30);
         List<DashboardTrendPointDto> weeklyInteractionTrend = buildWeeklyTrend(interactionByWeek, 4);
 
-        Map<LocalDate, Long> viewByDay = countByDay(viewLogs);
         LocalDate today = LocalDate.now();
         LocalDate thisWeekStart = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
-        Map<LocalDate, Long> viewByWeek = countByWeekStart(viewLogs);
+        Map<LocalDate, Long> viewByWeek = sumDailyMapIntoWeeks(visitorSessionsByDay);
 
-        long cur7v = sumDailyRange(viewByDay, today, 6, 0);
-        long prev7v = sumDailyRange(viewByDay, today, 13, 7);
+        long cur7v = sumDailyRange(visitorSessionsByDay, today, 6, 0);
+        long prev7v = sumDailyRange(visitorSessionsByDay, today, 13, 7);
         long cur7i = sumDailyRange(interactionByDay, today, 6, 0);
         long prev7i = sumDailyRange(interactionByDay, today, 13, 7);
 
-        long cur30v = sumDailyRange(viewByDay, today, 29, 0);
-        long prev30v = sumDailyRange(viewByDay, today, 59, 30);
+        long cur30v = sumDailyRange(visitorSessionsByDay, today, 29, 0);
+        long prev30v = sumDailyRange(visitorSessionsByDay, today, 59, 30);
         long cur30i = sumDailyRange(interactionByDay, today, 29, 0);
         long prev30i = sumDailyRange(interactionByDay, today, 59, 30);
 
@@ -280,12 +295,16 @@ public class DashboardServiceImpl implements DashboardService {
         long cur4wi = sumWeeklyWindow(interactionByWeek, oldest4w, 4);
         long prev4wi = sumWeeklyWindow(interactionByWeek, oldest4w.minusWeeks(4), 4);
 
+        long boothUnique7d = countDistinctActorsInDailyRange(boothViewLogs, today, 6, 0);
+        long boothUnique30d = countDistinctActorsInDailyRange(boothViewLogs, today, 29, 0);
+        long boothUnique4w = countDistinctActorsInWeeklyRange(boothViewLogs, oldest4w, 4);
+
         return BoothOperatorDashboardResponseDto.builder()
                 .engagementsByEvent(buildEngagementsByEvent(boothId))
                 .boothId(boothId)
                 .uniqueViewUsers(uniqueViewUsers)
                 .cooldownTotalViewUsers(cooldownTotalViewUsers)
-                .totalViews(totalViews)
+                .totalViews(cooldownTotalViewUsers)
                 .totalInteractions(totalInteractions)
                 .imageClickOrExpandCount(imageClickOrExpandCount)
                 .externalLinkClickCount(externalLinkClickCount)
@@ -302,6 +321,12 @@ public class DashboardServiceImpl implements DashboardService {
                 .interactionTrendChangePct30d(percentChange(prev30i, cur30i))
                 .viewTrendChangePct4w(percentChange(prev4wv, cur4wv))
                 .interactionTrendChangePct4w(percentChange(prev4wi, cur4wi))
+                .sessionVisitors7d(cur7v)
+                .sessionVisitors30d(cur30v)
+                .sessionVisitors4w(cur4wv)
+                .uniqueVisitors7d(boothUnique7d)
+                .uniqueVisitors30d(boothUnique30d)
+                .uniqueVisitors4w(boothUnique4w)
                 .build();
     }
 
@@ -431,7 +456,7 @@ public class DashboardServiceImpl implements DashboardService {
             return null;
         }
         if (previousTotal == 0L) {
-            return 100.0;
+            return null;
         }
         return (currentTotal - previousTotal) * 100.0 / previousTotal;
     }
@@ -459,11 +484,69 @@ public class DashboardServiceImpl implements DashboardService {
         return countVisitorSessions(logs);
     }
 
-    private long countBoothSessionViews(Long boothId) {
-        List<CS.back.domain.analytics.entity.AnalyticsLog> logs =
-                analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
-                        boothId, AnalyticsActionType.BOOTH_VIEW);
-        return countVisitorSessions(logs);
+    /**
+     * 일별 방문 세션 수 — 상단 「총 방문자 수」와 동일 규칙(30분)을 날짜별로 적용.
+     */
+    private long countDistinctActorsInDailyRange(
+            List<AnalyticsLog> logs, LocalDate today, int oldestDaysAgo, int newestDaysAgo) {
+        LocalDate from = today.minusDays(oldestDaysAgo);
+        LocalDate to = today.minusDays(newestDaysAgo);
+        return logs.stream()
+                .filter(log -> log.getCreatedAt() != null)
+                .filter(log -> log.getActorKey() != null && !log.getActorKey().isBlank())
+                .filter(log -> {
+                    LocalDate day = log.getCreatedAt().toLocalDate();
+                    return !day.isBefore(from) && !day.isAfter(to);
+                })
+                .map(AnalyticsLog::getActorKey)
+                .distinct()
+                .count();
+    }
+
+    private long countDistinctActorsInWeeklyRange(
+            List<AnalyticsLog> logs, LocalDate oldestWeekStart, int numWeeks) {
+        LocalDate from = oldestWeekStart;
+        LocalDate to = oldestWeekStart.plusWeeks(numWeeks).minusDays(1);
+        return logs.stream()
+                .filter(log -> log.getCreatedAt() != null)
+                .filter(log -> log.getActorKey() != null && !log.getActorKey().isBlank())
+                .filter(log -> {
+                    LocalDate day = log.getCreatedAt().toLocalDate();
+                    return !day.isBefore(from) && !day.isAfter(to);
+                })
+                .map(AnalyticsLog::getActorKey)
+                .distinct()
+                .count();
+    }
+
+    private Map<LocalDate, Long> countVisitorSessionsByDay(List<AnalyticsLog> logs) {
+        Map<LocalDate, List<AnalyticsLog>> byDay = new HashMap<>();
+        for (AnalyticsLog log : logs) {
+            if (log.getCreatedAt() == null) {
+                continue;
+            }
+            LocalDate day = log.getCreatedAt().toLocalDate();
+            byDay.computeIfAbsent(day, k -> new ArrayList<>()).add(log);
+        }
+        Map<LocalDate, Long> sessionsByDay = new HashMap<>();
+        for (Map.Entry<LocalDate, List<AnalyticsLog>> entry : byDay.entrySet()) {
+            List<AnalyticsLog> dayLogs = entry.getValue();
+            dayLogs.sort(
+                    Comparator.comparing(AnalyticsLog::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(AnalyticsLog::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+            sessionsByDay.put(entry.getKey(), countVisitorSessions(dayLogs));
+        }
+        return sessionsByDay;
+    }
+
+    private Map<LocalDate, Long> sumDailyMapIntoWeeks(Map<LocalDate, Long> daily) {
+        Map<LocalDate, Long> byWeek = new HashMap<>();
+        for (Map.Entry<LocalDate, Long> entry : daily.entrySet()) {
+            LocalDate weekStart =
+                    entry.getKey().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            byWeek.put(weekStart, byWeek.getOrDefault(weekStart, 0L) + entry.getValue());
+        }
+        return byWeek;
     }
 
     /**

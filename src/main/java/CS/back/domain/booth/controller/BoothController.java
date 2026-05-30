@@ -2,8 +2,6 @@ package CS.back.domain.booth.controller;
 
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
-import CS.back.domain.analytics.entity.AnalyticsActionType;
-import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.dto.BoothOwnerMemberDto;
 import CS.back.domain.booth.service.BoothService;
@@ -33,7 +31,6 @@ import org.springframework.web.multipart.MultipartFile;
 public class BoothController {
 
     private final BoothService boothService;
-    private final AnalyticsLogService analyticsLogService;
 
     // 누구나 부스 생성 가능 (이벤트 연결은 별도 API로 처리)
     @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
@@ -103,20 +100,6 @@ public class BoothController {
             @RequestParam(value = "source", required = false) String source,
             HttpServletRequest request) {
         BoothResponseDto booth = boothService.getBooth(memberId, boothId);
-        if (!"dashboard".equalsIgnoreCase(source)) {
-            boolean selfView = memberId != null && boothService.isBoothOwner(memberId, boothId);
-            if (!selfView) {
-                Long linkedEventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
-                analyticsLogService.track(
-                        linkedEventId,
-                        boothId,
-                        memberId,
-                        analyticsLogService.resolveVisitorUuid(null, request),
-                        AnalyticsActionType.BOOTH_VIEW,
-                        null,
-                        request);
-            }
-        }
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 

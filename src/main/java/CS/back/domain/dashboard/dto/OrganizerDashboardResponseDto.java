@@ -30,6 +30,13 @@ public class OrganizerDashboardResponseDto {
     private Double viewTrendChangePct4w;
     private Double interactionTrendChangePct4w;
 
+    private long sessionVisitors7d;
+    private long sessionVisitors30d;
+    private long sessionVisitors4w;
+    private long uniqueVisitors7d;
+    private long uniqueVisitors30d;
+    private long uniqueVisitors4w;
+
     @Getter
     @Builder
     public static class BoothMetricDto {

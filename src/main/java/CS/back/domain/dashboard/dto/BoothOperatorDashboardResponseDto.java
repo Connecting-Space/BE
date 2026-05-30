@@ -40,6 +40,15 @@ public class BoothOperatorDashboardResponseDto {
     private Double viewTrendChangePct4w;
     private Double interactionTrendChangePct4w;
 
+    /** 선택 기간 방문 세션 수(상단 「총 방문자 수」와 동일 30분 규칙) */
+    private long sessionVisitors7d;
+    private long sessionVisitors30d;
+    private long sessionVisitors4w;
+    /** 선택 기간 고유 방문자(actorKey distinct, BOOTH_VIEW) */
+    private long uniqueVisitors7d;
+    private long uniqueVisitors30d;
+    private long uniqueVisitors4w;
+
     @Getter
     @Builder
     public static class LinkClickMetricDto {
