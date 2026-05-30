@@ -3,6 +3,7 @@ package CS.back.domain.booth.service;
 import CS.back.domain.board.service.BoardService;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.dto.BoothOwnerMemberDto;
+import CS.back.domain.booth.dto.GalleryOrderItemDto;
 import CS.back.domain.booth.dto.LinkDto;
 import CS.back.domain.booth.dto.UpdateRequestDto;
 import CS.back.domain.booth.entity.Booth;
@@ -42,6 +43,7 @@ import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -215,36 +217,7 @@ public class BoothServiceImpl implements BoothService {
             }
         }
 
-        if (boothImages != null && !boothImages.isEmpty()) {
-            validateBoothGalleryImageCount(boothImages);
-            String pathPrefix = "booth_images/b-" + boothId;
-            List<String> oldUrls = booth.getImageUrls();
-
-            // 새 이미지들 업로드 (동기)
-            List<String> uploadedUrls = s3UploadUtil.uploadSync(boothImages, pathPrefix, "");
-
-            // 기존 이미지들 삭제 비동기 요청
-            if (oldUrls != null) {
-                for (String oldUrl : oldUrls) {
-                    if (oldUrl != null && !oldUrl.isEmpty()) s3AsyncService.deleteFile(oldUrl);
-                }
-            }
-
-            // 대표 이미지는 첫번째
-            booth.setTitleImage(uploadedUrls.isEmpty() ? null : uploadedUrls.get(0));
-            booth.setImageUrls(uploadedUrls);
-
-        } else if (Boolean.TRUE.equals(requestDto.getClearGallery())) {
-            List<String> oldUrls = booth.getImageUrls();
-            if (oldUrls != null) {
-                for (String oldUrl : oldUrls) {
-                    if (oldUrl != null && !oldUrl.isEmpty()) s3AsyncService.deleteFile(oldUrl);
-                }
-            }
-            booth.setTitleImage(null);
-            booth.setImageUrls(new java.util.ArrayList<>());
-        }
-        // else: 새 파일 없음 + clearGallery 아님 → 기존 titleImage / imageUrls 유지
+        syncBoothGalleryOnUpdate(booth, boothId, requestDto, boothImages);
 
         Booth updated = boothRepository.save(booth);
         Member member = memberRepository.findById(memberId)
@@ -585,16 +558,141 @@ public class BoothServiceImpl implements BoothService {
         }
     }
 
-    private void validateBoothGalleryImageCount(List<MultipartFile> boothImages) {
-        if (boothImages == null) {
+    private void syncBoothGalleryOnUpdate(
+            Booth booth, Long boothId, UpdateRequestDto requestDto, List<MultipartFile> boothImages) {
+        List<MultipartFile> newFiles =
+                boothImages == null
+                        ? List.of()
+                        : boothImages.stream().filter(f -> f != null && !f.isEmpty()).toList();
+
+        if (Boolean.TRUE.equals(requestDto.getClearGallery())) {
+            persistBoothGalleryUrls(booth, List.of());
             return;
         }
-        long count = boothImages.stream().filter(f -> f != null && !f.isEmpty()).count();
+
+        List<GalleryOrderItemDto> galleryOrder = requestDto.getGalleryOrder();
+        if (galleryOrder != null && !galleryOrder.isEmpty()) {
+            String pathPrefix = "booth_images/b-" + boothId;
+            List<String> uploadedUrls =
+                    newFiles.isEmpty() ? List.of() : s3UploadUtil.uploadSync(newFiles, pathPrefix, "");
+            List<String> finalUrls = resolveGalleryUrlsFromOrder(galleryOrder, uploadedUrls);
+            validateBoothGalleryUrlCount(finalUrls.size());
+            persistBoothGalleryUrls(booth, finalUrls);
+            return;
+        }
+
+        if (!newFiles.isEmpty()) {
+            validateBoothGalleryImageCount(newFiles);
+            String pathPrefix = "booth_images/b-" + boothId;
+            List<String> uploadedUrls = s3UploadUtil.uploadSync(newFiles, pathPrefix, "");
+            persistBoothGalleryUrls(booth, uploadedUrls);
+            return;
+        }
+
+        if (hasGalleryMetadataFallback(requestDto)) {
+            List<String> finalUrls = resolveGalleryUrlsFromMetadata(requestDto.getThumbnail(), requestDto.getImages());
+            if (!finalUrls.isEmpty()) {
+                validateBoothGalleryUrlCount(finalUrls.size());
+                persistBoothGalleryUrls(booth, finalUrls);
+            }
+        }
+    }
+
+    private boolean hasGalleryMetadataFallback(UpdateRequestDto requestDto) {
+        if (requestDto.getThumbnail() != null && !requestDto.getThumbnail().trim().isEmpty()) {
+            return true;
+        }
+        return requestDto.getImages() != null && !requestDto.getImages().isEmpty();
+    }
+
+    private List<String> resolveGalleryUrlsFromOrder(List<GalleryOrderItemDto> galleryOrder, List<String> uploadedUrls) {
+        List<String> finalUrls = new ArrayList<>();
+        for (GalleryOrderItemDto item : galleryOrder) {
+            if (item == null || item.getType() == null) {
+                continue;
+            }
+            String type = item.getType().trim().toLowerCase();
+            if ("existing".equals(type)) {
+                String url = item.getUrl() != null ? item.getUrl().trim() : "";
+                if (!url.isEmpty() && !finalUrls.contains(url)) {
+                    finalUrls.add(url);
+                }
+            } else if ("new".equals(type)) {
+                Integer fileIndex = item.getFileIndex();
+                if (fileIndex == null || fileIndex < 0 || fileIndex >= uploadedUrls.size()) {
+                    throw new ApiException(ErrorCode.BAD_REQUEST, "갤러리 새 이미지 인덱스가 올바르지 않습니다.");
+                }
+                String url = uploadedUrls.get(fileIndex);
+                if (url != null && !url.isEmpty() && !finalUrls.contains(url)) {
+                    finalUrls.add(url);
+                }
+            }
+        }
+        return finalUrls;
+    }
+
+    private List<String> resolveGalleryUrlsFromMetadata(String thumbnail, List<String> images) {
+        List<String> finalUrls = new ArrayList<>();
+        if (thumbnail != null) {
+            String cover = thumbnail.trim();
+            if (!cover.isEmpty()) {
+                finalUrls.add(cover);
+            }
+        }
+        if (images != null) {
+            for (String image : images) {
+                if (image == null) {
+                    continue;
+                }
+                String trimmed = image.trim();
+                if (!trimmed.isEmpty() && !finalUrls.contains(trimmed)) {
+                    finalUrls.add(trimmed);
+                }
+            }
+        }
+        return finalUrls;
+    }
+
+    private Set<String> collectBoothMediaUrls(Booth booth) {
+        Set<String> urls = new LinkedHashSet<>();
+        if (booth.getTitleImage() != null && !booth.getTitleImage().isEmpty()) {
+            urls.add(booth.getTitleImage());
+        }
+        if (booth.getImageUrls() != null) {
+            for (String url : booth.getImageUrls()) {
+                if (url != null && !url.isEmpty()) {
+                    urls.add(url);
+                }
+            }
+        }
+        return urls;
+    }
+
+    private void persistBoothGalleryUrls(Booth booth, List<String> orderedUrls) {
+        Set<String> keep = new HashSet<>(orderedUrls);
+        for (String previous : collectBoothMediaUrls(booth)) {
+            if (!keep.contains(previous)) {
+                s3AsyncService.deleteFile(previous);
+            }
+        }
+        booth.setTitleImage(orderedUrls.isEmpty() ? null : orderedUrls.get(0));
+        booth.setImageUrls(new ArrayList<>(orderedUrls));
+    }
+
+    private void validateBoothGalleryUrlCount(int count) {
         if (count > MAX_BOOTH_GALLERY_IMAGES) {
             throw new ApiException(
                     ErrorCode.BAD_REQUEST,
                     "부스 이미지는 최대 " + MAX_BOOTH_GALLERY_IMAGES + "장까지 등록할 수 있습니다.");
         }
+    }
+
+    private void validateBoothGalleryImageCount(List<MultipartFile> boothImages) {
+        if (boothImages == null) {
+            return;
+        }
+        long count = boothImages.stream().filter(f -> f != null && !f.isEmpty()).count();
+        validateBoothGalleryUrlCount((int) count);
     }
 
     private void validateContentConsent(Boolean contentPolicyAgreed, String consentVersion) {

@@ -28,6 +28,18 @@ public class UpdateRequestDto {
      */
     private Boolean clearGallery;
 
+    /**
+     * 갤러리 최종 순서(대표=첫 항목). 새 파일은 멀티파트와 fileIndex로 매칭.
+     * null이면 하위 호환: thumbnail/images 또는 멀티파트만 업로드한 경우로 처리.
+     */
+    private List<GalleryOrderItemDto> galleryOrder;
+
+    /** @deprecated galleryOrder 사용. galleryOrder가 null일 때만 fallback */
+    private String thumbnail;
+
+    /** @deprecated galleryOrder 사용 */
+    private List<String> images;
+
     @NotNull(message = "콘텐츠 권리 동의는 필수입니다.")
     private Boolean contentPolicyAgreed;
 

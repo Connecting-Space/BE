@@ -21,6 +21,7 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
+import jakarta.persistence.OrderColumn;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -60,6 +61,7 @@ public class Booth extends BaseEntity {
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "booth_images", joinColumns = @JoinColumn(name = "booth_id"))
+    @OrderColumn(name = "image_sort_order")
     @Column(name = "image_url")
     private List<String> imageUrls = new ArrayList<>();
 
