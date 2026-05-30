@@ -62,6 +62,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 @Slf4j
 public class BoothServiceImpl implements BoothService {
+
+    private static final int MAX_BOOTH_GALLERY_IMAGES = 20;
     private static final int MAX_LINK_LABEL_LENGTH = 80;
     private static final int MAX_LINK_URL_LENGTH = 2048;
     private static final Pattern S3_URL_PATTERN =
@@ -112,6 +114,7 @@ public class BoothServiceImpl implements BoothService {
         CreateRequestDto requestDto = objectMapper.readValue(boothData, CreateRequestDto.class);
         validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
         requestDto.setLinks(normalizeLinksForPersistence(requestDto.getLinks()));
+        validateBoothGalleryImageCount(boothImages);
 
         // 누구나 부스 생성 가능 (이벤트 연결은 별도 API에서 처리)
         String pathPrefix = "booth_images/m-" + memberId;
@@ -147,6 +150,7 @@ public class BoothServiceImpl implements BoothService {
         CreateRequestDto requestDto = objectMapper.readValue(boothData, CreateRequestDto.class);
         validateContentConsent(requestDto.getContentPolicyAgreed(), requestDto.getConsentVersion());
         requestDto.setLinks(normalizeLinksForPersistence(requestDto.getLinks()));
+        validateBoothGalleryImageCount(boothImages);
 
         String pathPrefix = "booth_images/m-" + memberId;
         List<String> uploadedUrls = s3UploadUtil.uploadAsync(boothImages, pathPrefix, "").join();
@@ -212,6 +216,7 @@ public class BoothServiceImpl implements BoothService {
         }
 
         if (boothImages != null && !boothImages.isEmpty()) {
+            validateBoothGalleryImageCount(boothImages);
             String pathPrefix = "booth_images/b-" + boothId;
             List<String> oldUrls = booth.getImageUrls();
 
@@ -577,6 +582,18 @@ public class BoothServiceImpl implements BoothService {
         if (next != null && !next.equals(cur)) {
             ev.setMapLayout(next);
             eventRepository.save(ev);
+        }
+    }
+
+    private void validateBoothGalleryImageCount(List<MultipartFile> boothImages) {
+        if (boothImages == null) {
+            return;
+        }
+        long count = boothImages.stream().filter(f -> f != null && !f.isEmpty()).count();
+        if (count > MAX_BOOTH_GALLERY_IMAGES) {
+            throw new ApiException(
+                    ErrorCode.BAD_REQUEST,
+                    "부스 이미지는 최대 " + MAX_BOOTH_GALLERY_IMAGES + "장까지 등록할 수 있습니다.");
         }
     }
 
