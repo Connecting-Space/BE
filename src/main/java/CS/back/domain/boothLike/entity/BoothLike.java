@@ -3,6 +3,7 @@ package CS.back.domain.boothLike.entity;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.member.entity.Member;
 import CS.back.global.entity.BaseEntity;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
