@@ -19,6 +19,7 @@ import CS.back.global.response.ErrorCode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import CS.back.global.util.ApiDateTimeFormat;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
@@ -712,7 +713,7 @@ public class DashboardServiceImpl implements DashboardService {
                             .createdAt(
                                     c.getCreatedAt() == null
                                             ? ""
-                                            : c.getCreatedAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                                            : ApiDateTimeFormat.format(c.getCreatedAt()))
                             .build());
         }
         return BoothOperatorDashboardResponseDto.EventEngagementDto.builder()

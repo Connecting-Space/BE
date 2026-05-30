@@ -5,9 +5,7 @@ import CS.back.domain.analytics.dto.AdminAnalyticsLogPageResponseDto;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
+import CS.back.global.util.ApiDateTimeFormat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -19,9 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
-
-    private static final DateTimeFormatter CREATED_AT_API =
-            DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
     private final AnalyticsLogRepository analyticsLogRepository;
 
@@ -69,16 +64,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .visitorUuid(log.getVisitorUuid())
                 .actorKey(log.getActorKey())
                 .targetKey(log.getTargetKey())
-                .createdAt(formatCreatedAtForApi(log.getCreatedAt()))
+                .createdAt(ApiDateTimeFormat.format(log.getCreatedAt()))
                 .build();
-    }
-
-    /** JPA LocalDateTime = UTC wall clock (no zone in DB). Serialize with Z for FE. */
-    private static String formatCreatedAtForApi(LocalDateTime createdAt) {
-        if (createdAt == null) {
-            return null;
-        }
-        return createdAt.atOffset(ZoneOffset.UTC).format(CREATED_AT_API);
     }
 
     private String normalize(String value) {

@@ -23,8 +23,8 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
+import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -341,7 +341,7 @@ public class CommentServiceImpl implements CommentService {
     }
 
     private static String formatCreatedAt(LocalDateTime createdAt) {
-        return createdAt == null ? null : createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        return ApiDateTimeFormat.format(createdAt);
     }
 
     private ResolvedAuthor resolveAuthor(TargetContext ctx,
