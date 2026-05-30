@@ -2,10 +2,13 @@ package CS.back.domain.boothLike.controller;
 
 import CS.back.domain.boothLike.dto.BoothLikeResponseDto;
 import CS.back.domain.boothLike.dto.BoothLikeStatusDto;
+import CS.back.domain.boothLike.dto.LikedBoothItemDto;
 import CS.back.domain.boothLike.service.BoothLikeService;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.SuccessCode;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -22,6 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class BoothLikeController {
 
     private final BoothLikeService boothLikeService;
+
+    @GetMapping("/liked")
+    public ResponseEntity<ApiResponse<Page<LikedBoothItemDto>>> getLikedBooths(
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "50") @Min(1) int size) {
+        return ApiResponse.toResponseEntity(SuccessCode.OK, boothLikeService.getLikedBooths(memberId, page, size));
+    }
 
     @GetMapping("/{boothId}/status")
     public ResponseEntity<ApiResponse<BoothLikeStatusDto>> status(

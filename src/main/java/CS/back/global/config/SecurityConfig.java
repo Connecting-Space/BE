@@ -100,6 +100,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/comments/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/comments/**").authenticated()
                         // -- -- // -- //
+                        .requestMatchers(HttpMethod.GET, "/api/booth-likes/liked").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/board-likes/liked").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/booth-likes/*/status").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/booth-likes/*/like").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/booth-likes/*/like").authenticated()

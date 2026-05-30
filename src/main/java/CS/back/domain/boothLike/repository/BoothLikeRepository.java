@@ -4,6 +4,9 @@ import CS.back.domain.boothLike.entity.BoothLike;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +21,9 @@ public interface BoothLikeRepository extends JpaRepository<BoothLike, Long> {
     boolean existsByMemberIdAndBoothId(Long memberId, Long boothId);
 
     Optional<BoothLike> findByMemberIdAndBoothId(Long memberId, Long boothId);
+
+    @EntityGraph(attributePaths = {"booth", "booth.owner", "booth.events"})
+    Page<BoothLike> findAllByMemberIdOrderByCreatedAtDesc(Long memberId, Pageable pageable);
 
     long countByBoothId(Long boothId);
 

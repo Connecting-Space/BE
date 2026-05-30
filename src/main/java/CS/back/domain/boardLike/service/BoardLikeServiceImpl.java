@@ -1,15 +1,24 @@
 package CS.back.domain.boardLike.service;
 
+import CS.back.domain.board.dto.BoardResponseDto;
 import CS.back.domain.board.entity.Board;
+import CS.back.domain.board.entity.BoardScope;
 import CS.back.domain.board.repository.BoardRepository;
+import CS.back.domain.board.service.BoardService;
 import CS.back.domain.boardLike.dto.BoardLikeResponseDto;
 import CS.back.domain.boardLike.dto.BoardLikeStatusDto;
+import CS.back.domain.boardLike.dto.LikedBoardItemDto;
 import CS.back.domain.boardLike.entity.BoardLike;
 import CS.back.domain.boardLike.repository.BoardLikeRepository;
+import CS.back.domain.booth.entity.Booth;
+import CS.back.domain.event.entity.Event;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +28,7 @@ public class BoardLikeServiceImpl implements BoardLikeService {
 
     private final BoardLikeRepository boardLikeRepository;
     private final BoardRepository boardRepository;
+    private final BoardService boardService;
     private final MemberRepository memberRepository;
 
     @Override
@@ -74,6 +84,38 @@ public class BoardLikeServiceImpl implements BoardLikeService {
         boolean liked =
                 memberId != null && boardLikeRepository.existsByMemberIdAndBoardId(memberId, boardId);
         return new BoardLikeStatusDto(liked, likeCount);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LikedBoardItemDto> getLikedBoards(Long memberId, int page, int size) {
+        if (memberId == null || !memberRepository.existsById(memberId)) {
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+        Pageable pageable = PageRequest.of(page, size);
+        Page<BoardLike> likes = boardLikeRepository.findAllByMemberIdWithBoard(memberId, pageable);
+        return likes.map(this::toLikedBoardItem);
+    }
+
+    private LikedBoardItemDto toLikedBoardItem(BoardLike like) {
+        Board board = like.getBoard();
+        BoardResponseDto boardDto = boardService.getBoard(board.getId());
+        BoardScope scope = board.getScope();
+        String kind = scope != null ? scope.name() : "BOOTH";
+        Event event = board.getEvent();
+        Booth booth = board.getBooth();
+        Long eventId = event != null ? event.getId() : null;
+        Long boothId = booth != null ? booth.getId() : null;
+        String eventTitle = event != null ? event.getTitle() : null;
+        String boothTitle = booth != null ? booth.getTitle() : null;
+        return LikedBoardItemDto.builder()
+                .board(boardDto)
+                .kind(kind)
+                .eventId(eventId)
+                .boothId(boothId)
+                .eventTitle(eventTitle)
+                .boothTitle(boothTitle)
+                .build();
     }
 
     private static long effectiveLikeCount(Board board) {
