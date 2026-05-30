@@ -582,11 +582,9 @@ public class BoothServiceImpl implements BoothService {
         }
 
         if (!newFiles.isEmpty()) {
-            validateBoothGalleryImageCount(newFiles);
-            String pathPrefix = "booth_images/b-" + boothId;
-            List<String> uploadedUrls = s3UploadUtil.uploadSync(newFiles, pathPrefix, "");
-            persistBoothGalleryUrls(booth, uploadedUrls);
-            return;
+            throw new ApiException(
+                    ErrorCode.BAD_REQUEST,
+                    "갤러리 순서(galleryOrder) 없이 파일만 전송할 수 없습니다. 기존 이미지가 삭제되지 않도록 클라이언트를 업데이트하세요.");
         }
 
         if (hasGalleryMetadataFallback(requestDto)) {
