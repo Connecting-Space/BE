@@ -12,6 +12,8 @@ public class AdminAnalyticsLogItemDto {
     private Long boothId;
     private AnalyticsActionType actionType;
     private Long memberId;
+    /** memberId가 있을 때만 채워짐 */
+    private String memberName;
     private String visitorUuid;
     private String actorKey;
     private String targetKey;

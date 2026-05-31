@@ -10,6 +10,8 @@ import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.member.entity.Member;
+import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -38,6 +40,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
     private final AnalyticsLogRepository analyticsLogRepository;
     private final EventRepository eventRepository;
     private final BoothRepository boothRepository;
+    private final MemberRepository memberRepository;
 
     @Override
     public AdminAnalyticsLogPageResponseDto getLogs(
@@ -63,8 +66,12 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         normalize(actorKey),
                         pageable);
 
+        Map<Long, String> memberNames = loadMemberNames(logPage.getContent());
+
         return AdminAnalyticsLogPageResponseDto.builder()
-                .content(logPage.getContent().stream().map(this::toItemDto).toList())
+                .content(logPage.getContent().stream()
+                        .map(log -> toItemDto(log, memberNames))
+                        .toList())
                 .page(logPage.getNumber())
                 .size(logPage.getSize())
                 .totalElements(logPage.getTotalElements())
@@ -428,13 +435,29 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         return result;
     }
 
-    private AdminAnalyticsLogItemDto toItemDto(AnalyticsLog log) {
+    private Map<Long, String> loadMemberNames(List<AnalyticsLog> logs) {
+        Set<Long> ids = new HashSet<>();
+        for (AnalyticsLog log : logs) {
+            if (log.getMemberId() != null) {
+                ids.add(log.getMemberId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return memberRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Member::getId, Member::getName, (a, b) -> a));
+    }
+
+    private AdminAnalyticsLogItemDto toItemDto(AnalyticsLog log, Map<Long, String> memberNames) {
+        Long memberId = log.getMemberId();
         return AdminAnalyticsLogItemDto.builder()
                 .id(log.getId())
                 .eventId(log.getEventId())
                 .boothId(log.getBoothId())
                 .actionType(log.getActionType())
-                .memberId(log.getMemberId())
+                .memberId(memberId)
+                .memberName(memberId == null ? null : memberNames.get(memberId))
                 .visitorUuid(log.getVisitorUuid())
                 .actorKey(log.getActorKey())
                 .targetKey(log.getTargetKey())
