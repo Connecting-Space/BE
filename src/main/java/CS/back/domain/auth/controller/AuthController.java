@@ -198,10 +198,8 @@ public class AuthController {
             HttpServletRequest request,
             HttpServletResponse response
     ) {
-        rateLimitGuard.assertSignupAllowed(ClientIpResolver.resolve(request));
-
         String pendingToken = jwtTokenProvider.resolveSocialSignupTokenFromCookie(request);
-        MemberInfoResponseDto userInfo = memberService.completeSocialSignup(pendingToken, requestDto);
+        MemberInfoResponseDto userInfo = memberService.completeSocialSignup(pendingToken, requestDto, request);
         analyticsLogService.trackMemberAction(
                 userInfo.getId(), AnalyticsActionType.MEMBER_SIGNUP, null, null, "SOCIAL", request);
 

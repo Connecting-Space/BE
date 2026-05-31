@@ -116,6 +116,7 @@ public class MemberServiceImpl implements MemberService {
         Member member = memberMapper.toEntity(requestDto, profileImageUrl);
         member.acceptRequiredPolicies();
         Member savedMember = memberRepository.save(member);
+        rateLimitGuard.recordSignupSuccess(ClientIpResolver.resolve(request));
         policyConsentHistoryService.recordRequiredPolicyConsent(savedMember, PolicyConsentActionType.SIGN_UP);
 
         analyticsLogService.trackMemberAction(
@@ -235,7 +236,10 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional
-    public MemberInfoResponseDto completeSocialSignup(String pendingToken, MemberOnboardingRequestDto requestDto) {
+    public MemberInfoResponseDto completeSocialSignup(
+            String pendingToken, MemberOnboardingRequestDto requestDto, HttpServletRequest request) {
+        rateLimitGuard.assertSignupAllowed(ClientIpResolver.resolve(request));
+
         if (!StringUtils.hasText(pendingToken)) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "소셜 가입 세션이 없습니다.");
         }
@@ -278,6 +282,7 @@ public class MemberServiceImpl implements MemberService {
                 requestDto.getBirthday());
         member.acceptRequiredPolicies();
         Member saved = memberRepository.save(member);
+        rateLimitGuard.recordSignupSuccess(ClientIpResolver.resolve(request));
         policyConsentHistoryService.recordRequiredPolicyConsent(saved, PolicyConsentActionType.SOCIAL_ONBOARDING);
         return memberMapper.toMemberInfoResponseDto(saved);
     }

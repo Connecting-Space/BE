@@ -24,7 +24,8 @@ public interface MemberService {
     EmailCheckResponseDto checkEmail(String email);
     MemberInfoResponseDto getMemberInfoById(Long memberId);
     MemberInfoResponseDto completeMemberProfile(Long memberId, MemberOnboardingRequestDto requestDto);
-    MemberInfoResponseDto completeSocialSignup(String pendingToken, MemberOnboardingRequestDto requestDto);
+    MemberInfoResponseDto completeSocialSignup(
+            String pendingToken, MemberOnboardingRequestDto requestDto, HttpServletRequest request);
     MemberInfoResponseDto updateUserInfo(Long memberId, MemberUpdateRequestDto requestDto);
 
     MemberInfoResponseDto changePassword(Long memberId, MemberChangePasswordRequestDto requestDto);

@@ -36,6 +36,25 @@ public class InMemoryRateLimitService {
         return incrementAndCheck(key, maxAttempts, System.currentTimeMillis() + Duration.ofDays(2).toMillis());
     }
 
+    /** 오늘 bucket/subject의 성공 횟수가 maxAttempts 이상이면 true (카운트 증가 없음) */
+    public boolean isDailyLimitReached(String bucket, String subject, int maxAttempts) {
+        if (maxAttempts <= 0) {
+            return false;
+        }
+        String key = bucket + ":" + subject + ":d:" + LocalDate.now();
+        AtomicInteger counter = counters.get(key);
+        return counter != null && counter.get() >= maxAttempts;
+    }
+
+    /** 가입 성공 등 — 실패 시도는 올리지 않고 성공 시에만 호출 */
+    public void recordDailySuccess(String bucket, String subject) {
+        String key = bucket + ":" + subject + ":d:" + LocalDate.now();
+        maybeCleanup(Duration.ofDays(2).toMillis());
+        long expiresAtMs = System.currentTimeMillis() + Duration.ofDays(2).toMillis();
+        windowExpiresAtMs.putIfAbsent(key, expiresAtMs);
+        counters.computeIfAbsent(key, ignored -> new AtomicInteger(0)).incrementAndGet();
+    }
+
     private boolean incrementAndCheck(String key, int maxAttempts, long expiresAtMs) {
         windowExpiresAtMs.putIfAbsent(key, expiresAtMs);
         AtomicInteger counter = counters.computeIfAbsent(key, ignored -> new AtomicInteger(0));

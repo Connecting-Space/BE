@@ -36,7 +36,8 @@ public class RateLimitProperties {
     @Getter
     @Setter
     public static class Signup {
-        private int ipMaxPerDay = 3;
+        /** IP당 하루 허용 **성공** 가입 수 (실패 시도는 미집계) */
+        private int ipMaxPerDay = 1;
     }
 
     @Getter

@@ -41,11 +41,19 @@ public class RateLimitGuard {
             return;
         }
         int max = properties.getSignup().getIpMaxPerDay();
-        if (!rateLimitService.tryAcquireDaily("signup:ip", normalize(clientIp), max)) {
+        if (rateLimitService.isDailyLimitReached("signup:ip", normalize(clientIp), max)) {
             throw new ApiException(
                     ErrorCode.SIGNUP_RATE_LIMITED,
-                    "오늘 이 네트워크에서 허용된 가입 시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.");
+                    "오늘 이 네트워크에서는 더 이상 계정을 만들 수 없습니다. 내일 다시 시도하거나 다른 네트워크를 이용해 주세요.");
         }
+    }
+
+    /** 이메일·소셜 가입이 DB에 저장된 뒤에만 호출 */
+    public void recordSignupSuccess(String clientIp) {
+        if (!properties.isEnabled()) {
+            return;
+        }
+        rateLimitService.recordDailySuccess("signup:ip", normalize(clientIp));
     }
 
     public void assertRefreshAllowed(String clientIp) {

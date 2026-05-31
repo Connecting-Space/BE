@@ -25,8 +25,8 @@
 | `POST /api/auth/login` | IP | 20 / 15분 | `AuthController` |
 | | email | 10 / 15분 | |
 | `POST /api/auth/refresh` | IP | 30 / 분 | `RateLimitFilter` |
-| `POST /api/members/signup` | IP | **3 / 일** | `MemberServiceImpl` |
-| `POST /api/auth/social/complete-signup` | IP | **3 / 일** (동일 버킷) | `AuthController` |
+| `POST /api/members/signup` | IP | **1 성공 / 일** (실패 시도 미집계) | `MemberServiceImpl` |
+| `POST /api/auth/social/complete-signup` | IP | **1 성공 / 일** (동일 버킷) | `MemberServiceImpl` |
 | `GET /api/members/check-email` | IP | 30 / 15분 | `RateLimitFilter` |
 | `POST /api/members/email-verification/send` | IP | 10 / 시간 | `MemberServiceImpl` |
 | | email | 3 / 시간 | |
@@ -67,7 +67,7 @@
 | YAML | 환경변수 | 기본값 |
 |------|----------|--------|
 | `app.rate-limit.enabled` | `RATE_LIMIT_ENABLED` | `true` |
-| `signup.ip-max-per-day` | `RATE_LIMIT_SIGNUP_IP_DAY` | `3` |
+| `signup.ip-max-per-day` | `RATE_LIMIT_SIGNUP_IP_DAY` | `1` (IP당 **성공** 가입만 집계) |
 | `login.ip-max-per-15-minutes` | `RATE_LIMIT_LOGIN_IP_15M` | `20` |
 | `login.email-max-per-15-minutes` | `RATE_LIMIT_LOGIN_EMAIL_15M` | `10` |
 | `analytics.ip-max-per-minute` | `RATE_LIMIT_ANALYTICS_IP_MIN` | `120` |
