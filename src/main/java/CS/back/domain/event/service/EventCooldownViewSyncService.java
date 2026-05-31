@@ -29,14 +29,17 @@ public class EventCooldownViewSyncService {
     private final AnalyticsLogRepository analyticsLogRepository;
     private final DashboardService dashboardService;
 
-    public void enrichEventResponseDto(EventResponseDto dto, Long storedCount) {
+    public void enrichEventResponseDto(EventResponseDto dto, Long storedCount, Boolean backfilled) {
         if (dto == null || dto.getId() == null) {
             return;
         }
-        dto.setCooldownViewCount(resolveCooldownViewCount(dto.getId(), storedCount));
+        dto.setCooldownViewCount(resolveCooldownViewCount(dto.getId(), storedCount, backfilled));
     }
 
-    public void enrichEventResponseDtos(List<EventResponseDto> dtos, Map<Long, Long> storedCountsByEventId) {
+    public void enrichEventResponseDtos(
+            List<EventResponseDto> dtos,
+            Map<Long, Long> storedCountsByEventId,
+            Map<Long, Boolean> backfilledByEventId) {
         if (dtos == null || dtos.isEmpty()) {
             return;
         }
@@ -45,12 +48,12 @@ public class EventCooldownViewSyncService {
             if (dto.getId() == null) {
                 continue;
             }
-            Long stored = storedCountsByEventId != null ? storedCountsByEventId.get(dto.getId()) : null;
-            if (stored == null) {
-                stored = dto.getCooldownViewCount();
-            }
-            if (stored != null && stored > 0) {
-                dto.setCooldownViewCount(stored);
+            if (Boolean.TRUE.equals(backfilledByEventId != null ? backfilledByEventId.get(dto.getId()) : null)) {
+                Long stored = storedCountsByEventId != null ? storedCountsByEventId.get(dto.getId()) : null;
+                if (stored == null) {
+                    stored = dto.getCooldownViewCount();
+                }
+                dto.setCooldownViewCount(stored != null ? stored : 0L);
                 continue;
             }
             candidates.add(dto.getId());
@@ -73,12 +76,12 @@ public class EventCooldownViewSyncService {
         }
     }
 
-    private long resolveCooldownViewCount(Long eventId, Long storedCount) {
+    private long resolveCooldownViewCount(Long eventId, Long storedCount, Boolean backfilled) {
         if (eventId == null) {
             return 0L;
         }
-        if (storedCount != null && storedCount > 0) {
-            return storedCount;
+        if (Boolean.TRUE.equals(backfilled)) {
+            return storedCount != null ? storedCount : 0L;
         }
         if (!hasViewLogs(eventId)) {
             return storedCount != null ? storedCount : 0L;

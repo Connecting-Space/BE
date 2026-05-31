@@ -244,7 +244,8 @@ public class EventServiceImpl implements EventService {
 
     private EventResponseDto toResponseDtoWithCooldownViews(Event event) {
         EventResponseDto dto = EventMapper.toResponseDto(event);
-        eventCooldownViewSyncService.enrichEventResponseDto(dto, event.getCooldownViewCount());
+        eventCooldownViewSyncService.enrichEventResponseDto(
+                dto, event.getCooldownViewCount(), event.getCooldownViewCountBackfilled());
         dto.setTotalBooths(collectLinkedBoothIds(event).size());
         return dto;
     }

@@ -71,21 +71,26 @@ public interface EventRepository extends JpaRepository<Event, Long> {
         update Event e
         set e.cooldownViewCount = coalesce(e.cooldownViewCount, 0) + 1
         where e.id = :eventId
+          and e.cooldownViewCountBackfilled = true
     """)
     int incrementCooldownViewCount(@Param("eventId") Long eventId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         update Event e
-        set e.cooldownViewCount = :count
+        set e.cooldownViewCount = :count,
+            e.cooldownViewCountBackfilled = true
         where e.id = :eventId
     """)
-    int setCooldownViewCount(@Param("eventId") Long eventId, @Param("count") Long count);
+    int setCooldownViewCountBackfilled(@Param("eventId") Long eventId, @Param("count") Long count);
+
+    @Query("select e.id from Event e order by e.id asc")
+    List<Long> findAllEventIds();
 
     @Query("""
         select e.id
         from Event e
-        where coalesce(e.cooldownViewCount, 0) = 0
+        where e.cooldownViewCountBackfilled = false
           and exists (
               select 1
               from AnalyticsLog l

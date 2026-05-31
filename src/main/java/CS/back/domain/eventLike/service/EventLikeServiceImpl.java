@@ -153,7 +153,12 @@ public class EventLikeServiceImpl implements EventLikeService {
                                 ? like.getEvent().getCooldownViewCount()
                                 : 0L,
                         (a, b) -> a));
-        eventCooldownViewSyncService.enrichEventResponseDtos(dtos, storedCounts);
+        Map<Long, Boolean> backfilledFlags = likes.getContent().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        like -> like.getEvent().getId(),
+                        like -> Boolean.TRUE.equals(like.getEvent().getCooldownViewCountBackfilled()),
+                        (a, b) -> a));
+        eventCooldownViewSyncService.enrichEventResponseDtos(dtos, storedCounts, backfilledFlags);
 
         return new org.springframework.data.domain.PageImpl<>(
                 dtos, pageable, likes.getTotalElements());

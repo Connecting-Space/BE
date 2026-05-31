@@ -5,6 +5,7 @@ import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
+import CS.back.domain.event.service.EventCooldownViewSyncService;
 import CS.back.domain.event.service.EventService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
@@ -35,6 +36,7 @@ public class EventBookmarkServiceImpl implements EventBookmarkService {
     private final EventRoleRepository eventRoleRepository;
     private final MemberRepository memberRepository;
     private final EventService eventService;
+    private final EventCooldownViewSyncService eventCooldownViewSyncService;
 
     @Override
     @Transactional
@@ -91,16 +93,35 @@ public class EventBookmarkServiceImpl implements EventBookmarkService {
         Page<EventBookmark> bookmarks = eventBookmarkRepository.findAllByMemberId(memberId, pageable);
         Map<Long, EventRole> organizersByEventId = loadOrganizersByEventId(bookmarks.getContent());
 
-        return bookmarks.map(bookmark -> {
-            Event event = bookmark.getEvent();
-            EventResponseDto dto = EventMapper.toResponseDto(event);
-            dto.setTotalBooths(eventService.countLinkedBoothsForEvent(event.getId()));
-            EventRole organizer = organizersByEventId.get(event.getId());
-            if (organizer != null) {
-                EventMapper.applyOrganizerHost(dto, organizer.getMember());
-            }
-            return dto;
-        });
+        List<EventResponseDto> dtos = bookmarks.getContent().stream()
+                .map(bookmark -> {
+                    Event event = bookmark.getEvent();
+                    EventResponseDto dto = EventMapper.toResponseDto(event);
+                    dto.setTotalBooths(eventService.countLinkedBoothsForEvent(event.getId()));
+                    EventRole organizer = organizersByEventId.get(event.getId());
+                    if (organizer != null) {
+                        EventMapper.applyOrganizerHost(dto, organizer.getMember());
+                    }
+                    return dto;
+                })
+                .toList();
+
+        Map<Long, Long> storedCounts = bookmarks.getContent().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        b -> b.getEvent().getId(),
+                        b -> b.getEvent().getCooldownViewCount() != null
+                                ? b.getEvent().getCooldownViewCount()
+                                : 0L,
+                        (a, b) -> a));
+        Map<Long, Boolean> backfilledFlags = bookmarks.getContent().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        b -> b.getEvent().getId(),
+                        b -> Boolean.TRUE.equals(b.getEvent().getCooldownViewCountBackfilled()),
+                        (a, b) -> a));
+        eventCooldownViewSyncService.enrichEventResponseDtos(dtos, storedCounts, backfilledFlags);
+
+        return new org.springframework.data.domain.PageImpl<>(
+                dtos, pageable, bookmarks.getTotalElements());
     }
 
     private Map<Long, EventRole> loadOrganizersByEventId(List<EventBookmark> bookmarks) {

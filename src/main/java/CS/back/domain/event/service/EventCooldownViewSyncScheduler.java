@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -30,6 +32,11 @@ public class EventCooldownViewSyncScheduler {
 
     @Scheduled(cron = "0 */15 * * * *", zone = "Asia/Seoul")
     public void syncCooldownViewCounts() {
+        syncBatch();
+    }
+
+    /** 스케줄러·기동 시 1회 호출 */
+    public void syncBatch() {
         List<Long> eventIds =
                 eventRepository.findEventIdsNeedingCooldownViewSync(
                         EVENT_VIEW_ACTIONS, PageRequest.of(0, BATCH_SIZE));
@@ -40,5 +47,10 @@ public class EventCooldownViewSyncScheduler {
         Map<Long, Long> counts = dashboardService.countCooldownAppliedEventViewsByEventIds(eventIds);
         cooldownViewCountWriter.persistCountsSafely(counts);
         log.info("EventCooldownViewSyncScheduler synced {} events", eventIds.size());
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void syncOnStartup() {
+        syncBatch();
     }
 }

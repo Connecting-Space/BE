@@ -120,6 +120,11 @@ public class Event extends BaseEntity {
     @Column(name = "cooldown_view_count")
     private Long cooldownViewCount = 0L;
 
+    /** true면 cooldown_view_count가 analytics 전체 집계로 한 번 이상 동기화됨 */
+    @Builder.Default
+    @Column(name = "cooldown_view_count_backfilled", nullable = false)
+    private Boolean cooldownViewCountBackfilled = false;
+
     @Builder.Default
     @Column(name = "commentsCount")
     private Integer commentsCount = 0;

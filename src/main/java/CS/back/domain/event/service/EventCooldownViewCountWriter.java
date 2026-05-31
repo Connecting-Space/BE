@@ -29,7 +29,7 @@ public class EventCooldownViewCountWriter {
                         continue;
                     }
                     long count = entry.getValue() != null ? entry.getValue() : 0L;
-                    eventRepository.setCooldownViewCount(entry.getKey(), count);
+                    eventRepository.setCooldownViewCountBackfilled(entry.getKey(), count);
                 }
             });
         } catch (RuntimeException ex) {
