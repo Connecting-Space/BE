@@ -1,8 +1,6 @@
 package CS.back.domain.booth.dto;
 
 import CS.back.domain.booth.entity.BoothClaimStatus;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -13,8 +11,6 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
-@Builder
 public class BoothPublicListItemDto {
 
     private Long id;
@@ -29,4 +25,32 @@ public class BoothPublicListItemDto {
     private String titleImage;
     private String category;
     private BoothClaimStatus claimStatus;
+    /** 목록 카드 표시용 description 요약과 별도 — 서비스에서 set, 클라이언트 통합 검색 전용 */
+    private String searchText;
+
+    /** JPQL projection — {@link #searchText}는 조회 후 서비스에서 설정 */
+    public BoothPublicListItemDto(
+            Long id,
+            String name,
+            String teamNumber,
+            String title,
+            String description,
+            Long cooldownViewCount,
+            Integer likesCount,
+            Integer commentsCount,
+            String titleImage,
+            String category,
+            BoothClaimStatus claimStatus) {
+        this.id = id;
+        this.name = name;
+        this.teamNumber = teamNumber;
+        this.title = title;
+        this.description = description;
+        this.cooldownViewCount = cooldownViewCount;
+        this.likesCount = likesCount;
+        this.commentsCount = commentsCount;
+        this.titleImage = titleImage;
+        this.category = category;
+        this.claimStatus = claimStatus;
+    }
 }

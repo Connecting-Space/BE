@@ -292,7 +292,13 @@ public class EventServiceImpl implements EventService {
             if (item.getId() == null) {
                 continue;
             }
-            item.setDescription(BoothListDescriptionUtil.excerptForList(item.getDescription()));
+            String rawDescription = item.getDescription();
+            item.setSearchText(BoothListDescriptionUtil.buildSearchText(
+                    item.getName(),
+                    item.getTitle(),
+                    item.getTeamNumber(),
+                    rawDescription));
+            item.setDescription(BoothListDescriptionUtil.excerptForList(rawDescription));
         }
         boothCooldownViewSyncService.enrichPublicListItems(items);
         return items;
