@@ -11,6 +11,7 @@ public interface EventRoleService {
     EventRole changeRole(Long operatorMemberId, Long eventId, Long targetMemberId, String role);
     void removeRole(Long operatorMemberId, Long eventId, Long targetMemberId);
     List<EventRoleDto> getRolesByEvent(Long eventId);
+    List<EventRoleDto> getMyRolesForEvent(Long memberId, Long eventId);
     List<EventRoleDto> getRolesByMember(Long memberId);
     EventMemberLookupDto lookupMemberForRoleManagement(Long eventId, Long targetMemberId);
     boolean hasOrganizerRole(Long memberId, Long eventId);

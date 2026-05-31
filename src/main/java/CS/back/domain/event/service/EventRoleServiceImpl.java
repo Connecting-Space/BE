@@ -139,6 +139,22 @@ public class EventRoleServiceImpl implements EventRoleService {
     }
 
     @Override
+    public List<EventRoleDto> getMyRolesForEvent(Long memberId, Long eventId) {
+        if (!eventRepository.existsById(eventId)) {
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
+        }
+        EventRoleId id = new EventRoleId(memberId, eventId);
+        return eventRoleRepository
+                .findById(id)
+                .map(
+                        r ->
+                                List.of(
+                                        new EventRoleDto(
+                                                memberId, eventId, r.getRole(), null)))
+                .orElse(List.of());
+    }
+
+    @Override
     public List<EventRoleDto> getRolesByMember(Long memberId) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));

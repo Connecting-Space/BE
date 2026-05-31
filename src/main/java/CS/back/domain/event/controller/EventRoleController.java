@@ -73,9 +73,17 @@ public class EventRoleController {
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<List<EventRoleDto>>> getMyRolesForEvent(
+            @AuthenticationPrincipal Long memberId, @PathVariable Long eventId) {
+        List<EventRoleDto> roles = eventRoleService.getMyRolesForEvent(memberId, eventId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, roles);
+    }
+
+    @PreAuthorize("@auth.isAdmin(#operatorMemberId) or @eventRoleAuth.hasOrganizerRole(#operatorMemberId, #eventId)")
     @GetMapping
     public ResponseEntity<ApiResponse<List<EventRoleDto>>> getRolesByEvent(
-            @PathVariable Long eventId) {
+            @AuthenticationPrincipal Long operatorMemberId, @PathVariable Long eventId) {
         List<EventRoleDto> roles = eventRoleService.getRolesByEvent(eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, roles);
     }
