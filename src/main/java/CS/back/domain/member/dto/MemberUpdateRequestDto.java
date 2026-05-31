@@ -3,8 +3,6 @@ package CS.back.domain.member.dto;
 import CS.back.domain.member.entity.Gender;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,12 +10,8 @@ import lombok.Setter;
 @Setter
 public class MemberUpdateRequestDto {
 
-    @Size(min = 8, message = "비밀번호는 최소 8자 이상이어야 합니다.")
-    @Pattern(
-            regexp = "^(?=.*[a-z])(?=.*\\d)(?=.*[@$!%*?&])[a-z\\d@$!%*?&]+$",
-            message = "비밀번호는 소문자 영문, 숫자, 특수문자를 모두 포함해야 합니다."
-    )
-    private String password;
+    /** 일반(LOCAL) 회원 프로필 저장 시 현재 비밀번호 확인용 (변경 아님) */
+    private String currentPassword;
 
     @NotBlank(message = "이름은 필수 항목입니다.")
     private String name;

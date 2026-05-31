@@ -4,6 +4,7 @@ import CS.back.domain.member.dto.EmailCheckResponseDto;
 import CS.back.domain.member.dto.EmailVerificationDto;
 import CS.back.domain.member.dto.EmailVerificationRequestDto;
 import CS.back.domain.member.dto.EmailVerificationResponseDto;
+import CS.back.domain.member.dto.MemberChangePasswordRequestDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
 import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
@@ -116,6 +117,17 @@ public class MemberController {
         }
         MemberInfoResponseDto updatedUserInfo = memberService.updateUserInfo(memberId, requestDto);
         return ApiResponse.toResponseEntity(SuccessCode.OK, updatedUserInfo);
+    }
+
+    @PatchMapping("/me/password")
+    public ResponseEntity<ApiResponse<MemberInfoResponseDto>> changeMyPassword(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody MemberChangePasswordRequestDto requestDto) {
+        if (memberId == null || memberId <= 0) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "유효하지 않은 사용자 정보입니다.");
+        }
+        MemberInfoResponseDto updated = memberService.changePassword(memberId, requestDto);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, updated);
     }
 
     /**

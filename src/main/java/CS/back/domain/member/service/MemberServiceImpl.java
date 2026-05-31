@@ -4,6 +4,7 @@ import CS.back.domain.member.dto.EmailCheckResponseDto;
 import CS.back.domain.member.dto.EmailVerificationDto;
 import CS.back.domain.member.dto.EmailVerificationRequestDto;
 import CS.back.domain.member.dto.EmailVerificationResponseDto;
+import CS.back.domain.member.dto.MemberChangePasswordRequestDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
 import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
@@ -317,23 +318,22 @@ public class MemberServiceImpl implements MemberService {
 
             boolean isLocal =
                     member.getOauthProvider() == null || member.getOauthProvider() == OAuthProvider.LOCAL;
-            if (isLocal && !StringUtils.hasText(requestDto.getPassword())) {
-                throw new ApiException(ErrorCode.BAD_REQUEST, "일반 회원은 프로필 저장 시 비밀번호 확인이 필요합니다.");
+            if (isLocal) {
+                if (!StringUtils.hasText(requestDto.getCurrentPassword())) {
+                    throw new ApiException(ErrorCode.BAD_REQUEST, "일반 회원은 저장 시 현재 비밀번호 확인이 필요합니다.");
+                }
+                if (member.getPassword() == null
+                        || !passwordEncoder.matches(requestDto.getCurrentPassword(), member.getPassword())) {
+                    throw new ApiException(ErrorCode.INVALID_PASSWORD, "현재 비밀번호가 일치하지 않습니다.");
+                }
             }
 
-            // 소셜 회원은 비밀번호 없이 저장 가능
-            String encodedPassword = StringUtils.hasText(requestDto.getPassword())
-                    ? passwordEncoder.encode(requestDto.getPassword())
-                    : null;
-
-            // 사용자 정보 업데이트
             member.updateMemberInfo(
-                    encodedPassword,
+                    null,
                     requestDto.getName(),
                     requestDto.getAddress(),
                     requestDto.getGender(),
-                    requestDto.getBirthday()
-            );
+                    requestDto.getBirthday());
 
             Member savedMember = memberRepository.save(member);
 
@@ -351,6 +351,32 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional
+    public MemberInfoResponseDto changePassword(Long memberId, MemberChangePasswordRequestDto requestDto) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        boolean isLocal =
+                member.getOauthProvider() == null || member.getOauthProvider() == OAuthProvider.LOCAL;
+        if (!isLocal || member.getPassword() == null) {
+            throw new ApiException(
+                    ErrorCode.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 변경할 수 없습니다.");
+        }
+
+        if (!passwordEncoder.matches(requestDto.getCurrentPassword(), member.getPassword())) {
+            throw new ApiException(ErrorCode.INVALID_PASSWORD, "현재 비밀번호가 일치하지 않습니다.");
+        }
+
+        if (passwordEncoder.matches(requestDto.getNewPassword(), member.getPassword())) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "새 비밀번호는 현재 비밀번호와 달라야 합니다.");
+        }
+
+        member.updatePassword(passwordEncoder.encode(requestDto.getNewPassword()));
+        Member saved = memberRepository.save(member);
+        return memberMapper.toMemberInfoResponseDto(saved);
+    }
+
+    @Override
+    @Transactional
     public TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto, HttpServletRequest request) {
         rateLimitGuard.assertTempPasswordAllowed(
                 ClientIpResolver.resolve(request), requestDto.getEmail());
@@ -358,6 +384,12 @@ public class MemberServiceImpl implements MemberService {
         // 사용자 조회
         Member member = memberRepository.findByEmail(requestDto.getEmail())
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
+
+        if (member.getPassword() == null) {
+            throw new ApiException(
+                    ErrorCode.BAD_REQUEST,
+                    "소셜 로그인으로 가입한 계정입니다. 구글·네이버·카카오 로그인을 이용해 주세요.");
+        }
 
         // 임시 비밀번호 생성 (8자리 영문+숫자)
         String tempPassword = generateTempPassword();

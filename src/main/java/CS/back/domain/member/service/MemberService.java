@@ -4,6 +4,7 @@ import CS.back.domain.member.dto.EmailCheckResponseDto;
 import CS.back.domain.member.dto.EmailVerificationDto;
 import CS.back.domain.member.dto.EmailVerificationRequestDto;
 import CS.back.domain.member.dto.EmailVerificationResponseDto;
+import CS.back.domain.member.dto.MemberChangePasswordRequestDto;
 import CS.back.domain.member.dto.MemberInfoResponseDto;
 import CS.back.domain.member.dto.MemberOnboardingRequestDto;
 import CS.back.domain.member.dto.MemberSignUpRequestDto;
@@ -25,6 +26,8 @@ public interface MemberService {
     MemberInfoResponseDto completeMemberProfile(Long memberId, MemberOnboardingRequestDto requestDto);
     MemberInfoResponseDto completeSocialSignup(String pendingToken, MemberOnboardingRequestDto requestDto);
     MemberInfoResponseDto updateUserInfo(Long memberId, MemberUpdateRequestDto requestDto);
+
+    MemberInfoResponseDto changePassword(Long memberId, MemberChangePasswordRequestDto requestDto);
 
     MemberInfoResponseDto updateProfileImage(Long memberId, MultipartFile profileImage);
     TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto, HttpServletRequest request);
