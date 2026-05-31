@@ -9,7 +9,11 @@ import lombok.Getter;
 public class AdminAnalyticsLogItemDto {
     private Long id;
     private Long eventId;
+    /** eventId가 있을 때만 채워짐 */
+    private String eventTitle;
     private Long boothId;
+    /** boothId가 있을 때만 채워짐 */
+    private String boothTitle;
     private AnalyticsActionType actionType;
     private Long memberId;
     /** memberId가 있을 때만 채워짐 */

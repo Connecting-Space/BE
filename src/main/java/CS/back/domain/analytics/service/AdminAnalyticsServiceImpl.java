@@ -69,10 +69,12 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         pageable);
 
         Map<Long, String> memberNames = loadMemberNames(logPage.getContent());
+        Map<Long, String> eventTitles = loadEventTitles(logPage.getContent());
+        Map<Long, String> boothTitles = loadBoothTitles(logPage.getContent());
 
         return AdminAnalyticsLogPageResponseDto.builder()
                 .content(logPage.getContent().stream()
-                        .map(log -> toItemDto(log, memberNames))
+                        .map(log -> toItemDto(log, memberNames, eventTitles, boothTitles))
                         .toList())
                 .page(logPage.getNumber())
                 .size(logPage.getSize())
@@ -507,12 +509,48 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .collect(Collectors.toMap(Member::getId, Member::getName, (a, b) -> a));
     }
 
-    private AdminAnalyticsLogItemDto toItemDto(AnalyticsLog log, Map<Long, String> memberNames) {
+    private Map<Long, String> loadEventTitles(List<AnalyticsLog> logs) {
+        Set<Long> ids = new HashSet<>();
+        for (AnalyticsLog log : logs) {
+            if (log.getEventId() != null) {
+                ids.add(log.getEventId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return eventRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Event::getId, Event::getTitle, (a, b) -> a));
+    }
+
+    private Map<Long, String> loadBoothTitles(List<AnalyticsLog> logs) {
+        Set<Long> ids = new HashSet<>();
+        for (AnalyticsLog log : logs) {
+            if (log.getBoothId() != null) {
+                ids.add(log.getBoothId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return boothRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Booth::getId, Booth::getTitle, (a, b) -> a));
+    }
+
+    private AdminAnalyticsLogItemDto toItemDto(
+            AnalyticsLog log,
+            Map<Long, String> memberNames,
+            Map<Long, String> eventTitles,
+            Map<Long, String> boothTitles) {
         Long memberId = log.getMemberId();
+        Long eventId = log.getEventId();
+        Long boothId = log.getBoothId();
         return AdminAnalyticsLogItemDto.builder()
                 .id(log.getId())
-                .eventId(log.getEventId())
-                .boothId(log.getBoothId())
+                .eventId(eventId)
+                .eventTitle(eventId == null ? null : eventTitles.get(eventId))
+                .boothId(boothId)
+                .boothTitle(boothId == null ? null : boothTitles.get(boothId))
                 .actionType(log.getActionType())
                 .memberId(memberId)
                 .memberName(memberId == null ? null : memberNames.get(memberId))
