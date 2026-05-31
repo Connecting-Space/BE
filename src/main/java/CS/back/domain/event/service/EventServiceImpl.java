@@ -351,7 +351,8 @@ public class EventServiceImpl implements EventService {
         for (BoothResponseDto dto : dtos) {
             dto.setImageUrls(imageMap.getOrDefault(dto.getId(), List.of()));
             dto.setLinks(linkMap.getOrDefault(dto.getId(), List.of()));
-            dto.setCooldownViewCount(dashboardService.countCooldownAppliedBoothViews(dto.getId()));
+            // 목록 API — cooldownViewCount(세션 집계)는 부스당 analytics 조회(N+1) 유발.
+            // 공개 이벤트 부스 목록은 Booth.viewCount 사용. 세션 수는 GET /api/booths/{id}·대시보드에서 제공.
         }
         return dtos;
     }
