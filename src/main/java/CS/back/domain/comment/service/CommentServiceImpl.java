@@ -20,6 +20,7 @@ import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
+import CS.back.domain.member.service.MemberService;
 import CS.back.global.entity.TargetType;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
@@ -39,6 +40,7 @@ public class CommentServiceImpl implements CommentService {
     private static final String DELETED_CONTENT = "삭제된 댓글입니다.";
 
     private final MemberRepository memberRepository;
+    private final MemberService memberService;
     private final CommentRepository commentRepository;
 
     private final BoothRepository boothRepository;
@@ -272,7 +274,8 @@ public class CommentServiceImpl implements CommentService {
         if (comment.isDeleted()) return; // 멱등
 
         Long authorId = (comment.getMember() != null) ? comment.getMember().getId() : null;
-        if (authorId == null || !authorId.equals(requesterMemberId)) {
+        boolean isAuthor = authorId != null && authorId.equals(requesterMemberId);
+        if (!isAuthor && !memberService.isAdmin(requesterMemberId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "You can delete only your own comment");
         }
 

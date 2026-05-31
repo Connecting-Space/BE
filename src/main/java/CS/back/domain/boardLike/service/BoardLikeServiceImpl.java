@@ -94,12 +94,12 @@ public class BoardLikeServiceImpl implements BoardLikeService {
         }
         Pageable pageable = PageRequest.of(page, size);
         Page<BoardLike> likes = boardLikeRepository.findAllByMemberIdWithBoard(memberId, pageable);
-        return likes.map(this::toLikedBoardItem);
+        return likes.map(like -> toLikedBoardItem(like, memberId));
     }
 
-    private LikedBoardItemDto toLikedBoardItem(BoardLike like) {
+    private LikedBoardItemDto toLikedBoardItem(BoardLike like, Long memberId) {
         Board board = like.getBoard();
-        BoardResponseDto boardDto = boardService.getBoard(board.getId());
+        BoardResponseDto boardDto = boardService.getBoard(board.getId(), memberId);
         BoardScope scope = board.getScope();
         String kind = scope != null ? scope.name() : "BOOTH";
         Event event = board.getEvent();

@@ -15,6 +15,8 @@ public class BoardResponseDto {
     private boolean pinned;
     /** 이벤트 공지: 댓글 허용 여부. 자유·부스 게시글은 항상 true로 내려감 */
     private boolean commentsEnabled = true;
+    /** false면 비공개 — 관리자·작성자만 상세 조회 가능 */
+    private boolean isPublic = true;
     /** 이벤트에 연결된 게시글일 때 댓글 맥락·배지용 (nullable) */
     private Long eventId;
     /** 목록 정렬·표시용 */

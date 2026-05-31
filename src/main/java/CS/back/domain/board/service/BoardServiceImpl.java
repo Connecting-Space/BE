@@ -22,6 +22,7 @@ import CS.back.domain.event.service.EventRoleService;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
+import CS.back.domain.member.service.MemberService;
 import CS.back.global.entity.TargetType;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
@@ -55,6 +56,7 @@ import java.util.Set;
 public class BoardServiceImpl implements BoardService {
 
     private final MemberRepository memberRepository;
+    private final MemberService memberService;
     private final BoardRepository boardRepository;
     private final EventRepository eventRepository;
     private final EventRoleService eventRoleService;
@@ -392,12 +394,25 @@ public class BoardServiceImpl implements BoardService {
      */
     @Override
     @Transactional(readOnly = true)
-    public BoardResponseDto getBoard(Long boardId) {
+    public BoardResponseDto getBoard(Long boardId, Long memberId) {
         Board board = boardRepository.findByIdWithBoothOwnerAndEvent(boardId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
+        assertBoardVisibleToMember(board, memberId);
         BoardDocument document = boardMongoRepository.findByMysqlId(boardId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
 
+        return enrichBoardStats(BoardMapper.toResponseDto(board, document));
+    }
+
+    @Override
+    @Transactional
+    public BoardResponseDto setBoardPublic(Long boardId, boolean isPublic) {
+        Board board = boardRepository.findById(boardId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOARD_NOT_FOUND));
+        board.setPublic(isPublic);
+        boardRepository.save(board);
+        BoardDocument document = boardMongoRepository.findByMysqlId(boardId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
         return enrichBoardStats(BoardMapper.toResponseDto(board, document));
     }
 
@@ -599,6 +614,10 @@ public class BoardServiceImpl implements BoardService {
     }
 
     private void validateAuthScope(Long memberId, Board board) {
+        if (memberService.isAdmin(memberId)) {
+            return;
+        }
+
         BoardScope scope = board.getScope();
 
         if(scope == null) {
@@ -686,9 +705,11 @@ public class BoardServiceImpl implements BoardService {
     }
 
     @Override
-    public Optional<List<BoardResponseDto>> getBoardsByBoothId(Long boothId){
+    public Optional<List<BoardResponseDto>> getBoardsByBoothId(Long boothId, Long memberId){
         List<Board> boards = boardRepository.findByBoothId(boothId);
+        boolean includeHidden = memberId != null && memberService.isAdmin(memberId);
         List<BoardResponseDto> boardDtos = boards.stream()
+                .filter(board -> includeHidden || board.isPublic())
                 .map(board -> {
                     BoardDocument document = boardMongoRepository.findByMysqlId(board.getId())
                             .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
@@ -700,13 +721,15 @@ public class BoardServiceImpl implements BoardService {
     }
 
     @Override
-    public Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope) {
+    public Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope, Long memberId) {
         List<Board> boards = boardRepository.findByEventIdAndScope(eventId, scope);
+        boolean includeHidden = memberId != null && memberService.isAdmin(memberId);
         Comparator<BoardResponseDto> sort =
                 scope == BoardScope.EVENT_FREE
                         ? Comparator.comparing(BoardResponseDto::getId, Comparator.reverseOrder())
                         : boardResponsePinnedThenNewest();
         List<BoardResponseDto> boardDtos = boards.stream()
+                .filter(board -> includeHidden || board.isPublic())
                 .map(board -> {
                     BoardDocument document = boardMongoRepository.findByMysqlId(board.getId())
                             .orElseThrow(() -> new ApiException(ErrorCode.BOARD_DOCUMENT_NOT_FOUND));
@@ -739,6 +762,22 @@ public class BoardServiceImpl implements BoardService {
     private static Comparator<BoardResponseDto> boardResponsePinnedThenNewest() {
         return Comparator.comparing(BoardResponseDto::isPinned).reversed()
                 .thenComparing(BoardResponseDto::getId, Comparator.reverseOrder());
+    }
+
+    private void assertBoardVisibleToMember(Board board, Long memberId) {
+        if (board.isPublic()) {
+            return;
+        }
+        if (memberId == null) {
+            throw new ApiException(ErrorCode.BOARD_NOT_FOUND);
+        }
+        if (memberService.isAdmin(memberId)) {
+            return;
+        }
+        if (board.getAuthor() != null && board.getAuthor().getId().equals(memberId)) {
+            return;
+        }
+        throw new ApiException(ErrorCode.BOARD_NOT_FOUND);
     }
 }
 

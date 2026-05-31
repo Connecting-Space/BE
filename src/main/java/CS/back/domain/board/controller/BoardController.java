@@ -98,7 +98,7 @@ public class BoardController {
     public ResponseEntity<ApiResponse<Optional<List<BoardResponseDto>>>> getBoardsByBoothId(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long boothId) {
-        Optional<List<BoardResponseDto>> response = boardService.getBoardsByBoothId(boothId);
+        Optional<List<BoardResponseDto>> response = boardService.getBoardsByBoothId(boothId, memberId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 
@@ -107,7 +107,7 @@ public class BoardController {
     public ResponseEntity<ApiResponse<Optional<List<BoardResponseDto>>>> getEventNoticeBoardsByEventId(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long eventId) {
-        Optional<List<BoardResponseDto>> response = boardService.getBoardsByEventIdAndScope(eventId, BoardScope.EVENT_NOTICE);
+        Optional<List<BoardResponseDto>> response = boardService.getBoardsByEventIdAndScope(eventId, BoardScope.EVENT_NOTICE, memberId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 
@@ -116,7 +116,7 @@ public class BoardController {
     public ResponseEntity<ApiResponse<Optional<List<BoardResponseDto>>>> getEventFreeBoardsByEventId(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long eventId) {
-        Optional<List<BoardResponseDto>> response = boardService.getBoardsByEventIdAndScope(eventId, BoardScope.EVENT_FREE);
+        Optional<List<BoardResponseDto>> response = boardService.getBoardsByEventIdAndScope(eventId, BoardScope.EVENT_FREE, memberId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 
@@ -127,7 +127,7 @@ public class BoardController {
             @PathVariable Long boardId,
             @RequestParam(value = "source", required = false) String source,
             HttpServletRequest request) {
-        BoardResponseDto response = boardService.getBoard(boardId);
+        BoardResponseDto response = boardService.getBoard(boardId, memberId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 }

@@ -17,13 +17,15 @@ public interface BoardService {
     CompletableFuture<BoardResponseDto> updateBoard(Long boardId, String boardJson, MultipartFile newTitleImage,
                                                     List<MultipartFile> mediaFiles, Long memberId);
 
-    BoardResponseDto getBoard(Long boardId);
+    BoardResponseDto getBoard(Long boardId, Long memberId);
 
     CompletableFuture<Void> deleteBoard(Long boardId, Long memberId);
 
-    Optional<List<BoardResponseDto>> getBoardsByBoothId(Long boothId);
+    BoardResponseDto setBoardPublic(Long boardId, boolean isPublic);
 
-    Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope);
+    Optional<List<BoardResponseDto>> getBoardsByBoothId(Long boothId, Long memberId);
+
+    Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope, Long memberId);
 
     /**
      * 이벤트 삭제 등 시스템 작업용 — 이벤트에 매달린 게시글 MySQL 행(orphanRemoval), Mongo {@code BoardDocument},

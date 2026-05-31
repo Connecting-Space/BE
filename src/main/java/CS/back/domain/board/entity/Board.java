@@ -58,6 +58,10 @@ public class Board extends BaseEntity {
     @Column(name = "comments_enabled", nullable = false)
     private boolean commentsEnabled = true;
 
+    /** false면 목록·비관리자 상세에서 숨김 — 관리자만 비공개 전환 가능 */
+    @Column(name = "is_public", nullable = false)
+    private boolean isPublic = true;
+
     public void increaseCommentsCount() {
         if (this.commentsCount == null) this.commentsCount = 0;
         this.commentsCount++;

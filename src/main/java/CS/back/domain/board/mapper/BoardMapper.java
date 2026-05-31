@@ -29,6 +29,7 @@ public class BoardMapper {
         dto.setPinned(board.getScope() == BoardScope.EVENT_FREE ? false : board.isPinned());
         dto.setCommentsEnabled(
                 board.getScope() == BoardScope.EVENT_NOTICE ? board.isCommentsEnabled() : true);
+        dto.setPublic(board.isPublic());
         if (board.getEvent() != null) {
             dto.setEventId(board.getEvent().getId());
         }
