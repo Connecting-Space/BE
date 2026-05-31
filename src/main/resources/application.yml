@@ -122,3 +122,39 @@ app:
     block-oauth-generated-email: ${REGISTRATION_BLOCK_OAUTH_GENERATED_EMAIL:true}
     # user+tag@gmail.com 과 user@gmail.com 동일 메일함으로 중복 가입 차단
     gmail-dedup-enabled: ${REGISTRATION_GMAIL_DEDUP_ENABLED:true}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    login:
+      ip-max-per-15-minutes: ${RATE_LIMIT_LOGIN_IP_15M:20}
+      email-max-per-15-minutes: ${RATE_LIMIT_LOGIN_EMAIL_15M:10}
+    signup:
+      ip-max-per-day: ${RATE_LIMIT_SIGNUP_IP_DAY:3}
+    refresh:
+      ip-max-per-minute: ${RATE_LIMIT_REFRESH_IP_MIN:30}
+    analytics:
+      ip-max-per-minute: ${RATE_LIMIT_ANALYTICS_IP_MIN:120}
+    invite:
+      preview-ip-max-per-15-minutes: ${RATE_LIMIT_INVITE_PREVIEW_IP_15M:30}
+      claim-ip-max-per-15-minutes: ${RATE_LIMIT_INVITE_CLAIM_IP_15M:20}
+    email-verification:
+      send-ip-max-per-hour: ${RATE_LIMIT_EMAIL_SEND_IP_H:10}
+      send-email-max-per-hour: ${RATE_LIMIT_EMAIL_SEND_EMAIL_H:3}
+      verify-ip-max-per-hour: ${RATE_LIMIT_EMAIL_VERIFY_IP_H:20}
+      verify-email-max-per-hour: ${RATE_LIMIT_EMAIL_VERIFY_EMAIL_H:10}
+    check-email:
+      ip-max-per-15-minutes: ${RATE_LIMIT_CHECK_EMAIL_IP_15M:30}
+    temp-password:
+      ip-max-per-hour: ${RATE_LIMIT_TEMP_PASSWORD_IP_H:5}
+      email-max-per-hour: ${RATE_LIMIT_TEMP_PASSWORD_EMAIL_H:2}
+    comment:
+      member-max-per-minute: ${RATE_LIMIT_COMMENT_MEMBER_MIN:10}
+    like:
+      member-max-per-minute: ${RATE_LIMIT_LIKE_MEMBER_MIN:60}
+    participation:
+      member-max-per-day-per-event: ${RATE_LIMIT_PARTICIPATION_MEMBER_DAY:3}
+    invite-mint:
+      member-max-per-day: ${RATE_LIMIT_INVITE_MINT_MEMBER_DAY:20}
+    upload:
+      member-max-per-hour: ${RATE_LIMIT_UPLOAD_MEMBER_H:30}
+    write:
+      member-max-per-10-minutes: ${RATE_LIMIT_WRITE_MEMBER_10M:15}

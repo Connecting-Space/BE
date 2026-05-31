@@ -14,6 +14,8 @@ import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.response.SuccessCode;
 import CS.back.global.security.JwtTokenProvider;
+import CS.back.global.security.ratelimit.ClientIpResolver;
+import CS.back.global.security.ratelimit.RateLimitGuard;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -39,6 +41,7 @@ public class AuthController {
     private final AnalyticsLogService analyticsLogService;
     private final JwtTokenProvider jwtTokenProvider;
     private final MemberService memberService;
+    private final RateLimitGuard rateLimitGuard;
     // 쿠키 설정을 프로퍼티로 주입
     @Value("${auth.cookie.secure:true}")
     private boolean authCookieSecure;
@@ -63,6 +66,8 @@ public class AuthController {
             HttpServletResponse response
     ) {
         log.info("사용자 로그인 요청: email={}", request.getEmail());
+
+        rateLimitGuard.assertLoginAllowed(ClientIpResolver.resolve(httpRequest), request.getEmail());
 
         LoginResult result = authService.login(request);
         String accessToken = result.getAccessToken();
@@ -193,6 +198,8 @@ public class AuthController {
             HttpServletRequest request,
             HttpServletResponse response
     ) {
+        rateLimitGuard.assertSignupAllowed(ClientIpResolver.resolve(request));
+
         String pendingToken = jwtTokenProvider.resolveSocialSignupTokenFromCookie(request);
         MemberInfoResponseDto userInfo = memberService.completeSocialSignup(pendingToken, requestDto);
         analyticsLogService.trackMemberAction(

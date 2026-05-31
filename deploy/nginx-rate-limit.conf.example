@@ -1,0 +1,105 @@
+# Connecting Space API — Nginx Rate Limit 스니펫
+# EC2 nginx 설정에 아래 내용을 merge 하세요.
+# Spring(8080) reverse proxy 앞단에 적용합니다.
+
+# ── 1) http 블록 (보통 /etc/nginx/nginx.conf 의 http { ... } 안) ──────────────
+
+# limit_req_zone $binary_remote_addr zone=cs_global:10m   rate=20r/s;
+# limit_req_zone $binary_remote_addr zone=cs_auth:10m     rate=10r/m;
+# limit_req_zone $binary_remote_addr zone=cs_analytics:10m rate=30r/m;
+# limit_req_zone $binary_remote_addr zone=cs_invite:10m   rate=20r/m;
+# limit_req_zone $binary_remote_addr zone=cs_write:10m    rate=60r/m;
+# limit_conn_zone $binary_remote_addr zone=cs_conn:10m;
+
+# ── 2) server 블록 (api.connecting-space-back.cloud) ───────────────────────
+
+# server {
+#     listen 443 ssl;
+#     server_name api.connecting-space-back.cloud;
+#
+#     # SSL 인증서 설정 ...
+#
+#     limit_conn cs_conn 40;
+#
+#     # OAuth redirect — 완화 (Spring rate limit 없음)
+#     location ~ ^/(login/oauth2|oauth2)/ {
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#
+#     # 인증 · 가입 · 이메일 (Spring 2차보다 더 coarse)
+#     location ~ ^/api/(auth/login|auth/refresh|auth/social/complete-signup|members/signup|members/temp-password|members/email-verification|members/check-email) {
+#         limit_req zone=cs_auth burst=5 nodelay;
+#         limit_req_status 429;
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#
+#     # Analytics
+#     location /api/analytics/ {
+#         limit_req zone=cs_analytics burst=20 nodelay;
+#         limit_req_status 429;
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#
+#     # 초대 preview / claim
+#     location ~ ^/api/(booth-claim-invites|booth-co-owner-invites|booth-slot-invites)/(preview|claim) {
+#         limit_req zone=cs_invite burst=10 nodelay;
+#         limit_req_status 429;
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#
+#     # 쓰기 API (comment, like, upload, mint 등)
+#     location ~ ^/api/(comments|booth-likes|event-likes|board-likes|booths/inline-image/upload|events/.+/participation-requests) {
+#         limit_req zone=cs_write burst=20 nodelay;
+#         limit_req_status 429;
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#
+#     # 나머지 API — global
+#     location /api/ {
+#         limit_req zone=cs_global burst=40 nodelay;
+#         limit_req_status 429;
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#
+#     location / {
+#         proxy_pass http://127.0.0.1:8080;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+# }
+
+# ── 3) 적용 명령 ────────────────────────────────────────────────────────────
+# sudo nginx -t
+# sudo systemctl reload nginx
+
+# ── 4) 주의 ───────────────────────────────────────────────────────────────────
+# - location 우선순위: nginx는 더 구체적인 prefix/regex가 먼저 매칭됩니다.
+#   기존 server 블록과 충돌하면 location 순서·중복을 정리하세요.
+# - Spring Rate LimitFilter는 JWT 이후 실행 → memberId 기준 limit 동작.
+# - Vercel FE는 api 도메인으로 직접 호출 → limit은 이 Nginx에서 걸립니다.

@@ -135,22 +135,25 @@ public class MemberController {
 
     @PostMapping("/temp-password")
     public ResponseEntity<ApiResponse<TempPasswordResponseDto>> sendTempPassword(
-            @Valid @RequestBody TempPasswordRequestDto requestDto) {
-        TempPasswordResponseDto response = memberService.sendTempPassword(requestDto);
+            @Valid @RequestBody TempPasswordRequestDto requestDto,
+            HttpServletRequest request) {
+        TempPasswordResponseDto response = memberService.sendTempPassword(requestDto, request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 
     @PostMapping("/email-verification/send")
     public ResponseEntity<ApiResponse<EmailVerificationResponseDto>> sendEmailVerificationCode(
-            @Valid @RequestBody EmailVerificationRequestDto requestDto) {
-        EmailVerificationResponseDto response = memberService.sendEmailVerificationCode(requestDto);
+            @Valid @RequestBody EmailVerificationRequestDto requestDto,
+            HttpServletRequest request) {
+        EmailVerificationResponseDto response = memberService.sendEmailVerificationCode(requestDto, request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 
     @PostMapping("/email-verification/verify")
     public ResponseEntity<ApiResponse<EmailVerificationResponseDto>> verifyEmailCode(
-            @Valid @RequestBody EmailVerificationDto requestDto) {
-        EmailVerificationResponseDto response = memberService.verifyEmailCode(requestDto);
+            @Valid @RequestBody EmailVerificationDto requestDto,
+            HttpServletRequest request) {
+        EmailVerificationResponseDto response = memberService.verifyEmailCode(requestDto, request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 }

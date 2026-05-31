@@ -31,6 +31,7 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final OAuth2LoginSuccessHandler oauth2LoginSuccessHandler;
     private final OAuth2LoginFailureHandler oauth2LoginFailureHandler;
+    private final CS.back.global.security.ratelimit.RateLimitFilter rateLimitFilter;
 
     @Bean
     public OAuth2AuthorizationRequestResolver oauth2AuthorizationRequestResolver(
@@ -129,7 +130,8 @@ public class SecurityConfig {
                         .successHandler(oauth2LoginSuccessHandler)
                         .failureHandler(oauth2LoginFailureHandler)
                 )
-                .addFilterBefore(new CS.back.global.security.JwtAuthenticationFilter(jwtTokenProvider), org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new CS.back.global.security.JwtAuthenticationFilter(jwtTokenProvider), org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(rateLimitFilter, CS.back.global.security.JwtAuthenticationFilter.class);
         return http.build();
     }
 

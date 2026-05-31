@@ -5,9 +5,6 @@ import CS.back.global.exception.ApiException;
 import CS.back.global.oauth.OAuth2UserProfile;
 import CS.back.global.response.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
-import java.time.LocalDate;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -18,8 +15,6 @@ public class SocialSignupProtectionService {
 
     private final SocialSignupProtectionProperties properties;
     private final MemberRepository memberRepository;
-
-    private final ConcurrentHashMap<String, AtomicInteger> socialSignupAttemptsByIpDay = new ConcurrentHashMap<>();
 
     /**
      * OAuth 신규 가입(온보딩 pending) 직전 검사. 기존 회원 로그인 경로에서는 호출하지 않습니다.
@@ -33,7 +28,6 @@ public class SocialSignupProtectionService {
 
         assertProfileEmailPolicy(profile);
         assertNotDuplicateMailbox(profile);
-        assertIpRateLimit(resolveClientIp(request));
     }
 
     /** 가입 완료 시 dedup 키 저장 전 마지막 검사 */
@@ -95,37 +89,4 @@ public class SocialSignupProtectionService {
         }
     }
 
-    private void assertIpRateLimit(String clientIp) {
-        int max = properties.getMaxSocialSignupAttemptsPerIpPerDay();
-        if (max <= 0) {
-            return;
-        }
-        String key = clientIp + ":" + LocalDate.now();
-        AtomicInteger counter =
-                socialSignupAttemptsByIpDay.computeIfAbsent(key, ignored -> new AtomicInteger(0));
-        int next = counter.incrementAndGet();
-        if (next > max) {
-            throw new ApiException(
-                    ErrorCode.SIGNUP_RATE_LIMITED,
-                    "오늘 이 네트워크에서 허용된 소셜 가입 시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.");
-        }
-    }
-
-    static String resolveClientIp(HttpServletRequest request) {
-        if (request == null) {
-            return "unknown";
-        }
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (StringUtils.hasText(forwarded)) {
-            String first = forwarded.split(",")[0].trim();
-            if (StringUtils.hasText(first)) {
-                return first;
-            }
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (StringUtils.hasText(realIp)) {
-            return realIp.trim();
-        }
-        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
-    }
 }

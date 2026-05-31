@@ -44,6 +44,8 @@ import CS.back.global.S3.service.S3AsyncService;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import CS.back.global.security.JwtTokenProvider;
+import CS.back.global.security.ratelimit.ClientIpResolver;
+import CS.back.global.security.ratelimit.RateLimitGuard;
 import CS.back.global.security.signup.SocialSignupProtectionService;
 import java.security.SecureRandom;
 import java.util.Map;
@@ -87,6 +89,7 @@ public class MemberServiceImpl implements MemberService {
     private final PolicyConsentHistoryService policyConsentHistoryService;
     private final JwtTokenProvider jwtTokenProvider;
     private final SocialSignupProtectionService socialSignupProtectionService;
+    private final RateLimitGuard rateLimitGuard;
     private final ContentConsentHistoryRepository contentConsentHistoryRepository;
     private final PolicyConsentHistoryRepository policyConsentHistoryRepository;
     private final EventParticipationRequestRepository eventParticipationRequestRepository;
@@ -100,6 +103,8 @@ public class MemberServiceImpl implements MemberService {
     @Transactional
     public MemberSignUpResponseDto signUp(
             MemberSignUpRequestDto requestDto, MultipartFile profileImage, HttpServletRequest request) {
+        rateLimitGuard.assertSignupAllowed(ClientIpResolver.resolve(request));
+
         // 이메일 중복 확인
         if (memberRepository.findByEmail(requestDto.getEmail()).isPresent()) {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
@@ -346,7 +351,10 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional
-    public TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto) {
+    public TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto, HttpServletRequest request) {
+        rateLimitGuard.assertTempPasswordAllowed(
+                ClientIpResolver.resolve(request), requestDto.getEmail());
+
         // 사용자 조회
         Member member = memberRepository.findByEmail(requestDto.getEmail())
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
@@ -367,7 +375,11 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional
-    public EmailVerificationResponseDto sendEmailVerificationCode(EmailVerificationRequestDto requestDto) {
+    public EmailVerificationResponseDto sendEmailVerificationCode(
+            EmailVerificationRequestDto requestDto, HttpServletRequest request) {
+        rateLimitGuard.assertEmailVerificationSendAllowed(
+                ClientIpResolver.resolve(request), requestDto.getEmail());
+
         // 이메일 중복 확인
         if (memberRepository.findByEmail(requestDto.getEmail()).isPresent()) {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
@@ -386,7 +398,10 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    public EmailVerificationResponseDto verifyEmailCode(EmailVerificationDto requestDto) {
+    public EmailVerificationResponseDto verifyEmailCode(EmailVerificationDto requestDto, HttpServletRequest request) {
+        rateLimitGuard.assertEmailVerificationVerifyAllowed(
+                ClientIpResolver.resolve(request), requestDto.getEmail());
+
         // 인증번호 검증
         boolean isValid = emailVerificationStore.verifyCode(requestDto.getEmail(), requestDto.getCode());
 

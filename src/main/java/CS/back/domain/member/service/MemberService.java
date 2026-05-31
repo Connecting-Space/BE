@@ -27,9 +27,10 @@ public interface MemberService {
     MemberInfoResponseDto updateUserInfo(Long memberId, MemberUpdateRequestDto requestDto);
 
     MemberInfoResponseDto updateProfileImage(Long memberId, MultipartFile profileImage);
-    TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto);
-    EmailVerificationResponseDto sendEmailVerificationCode(EmailVerificationRequestDto requestDto);
-    EmailVerificationResponseDto verifyEmailCode(EmailVerificationDto requestDto);
+    TempPasswordResponseDto sendTempPassword(TempPasswordRequestDto requestDto, HttpServletRequest request);
+    EmailVerificationResponseDto sendEmailVerificationCode(
+            EmailVerificationRequestDto requestDto, HttpServletRequest request);
+    EmailVerificationResponseDto verifyEmailCode(EmailVerificationDto requestDto, HttpServletRequest request);
     boolean isAdmin(Long memberId);
 
     void withdraw(Long memberId, MemberWithdrawRequestDto requestDto);
