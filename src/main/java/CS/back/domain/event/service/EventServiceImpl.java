@@ -291,6 +291,9 @@ public class EventServiceImpl implements EventService {
                 continue;
             }
             item.setDescription(BoothListDescriptionUtil.excerptForList(item.getDescription()));
+            if (item.getCooldownViewCount() == null) {
+                item.setCooldownViewCount(0L);
+            }
         }
         return items;
     }

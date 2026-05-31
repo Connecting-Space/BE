@@ -43,7 +43,7 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         null,
         b.description,
         b.viewCount,
-        null,
+        b.cooldownViewCount,
         b.likesCount,
         b.visitorsCount,
         b.commentsCount,
@@ -54,7 +54,8 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         b.updatedAt,
         b.category,
         null,
-        b.claimStatus
+        b.claimStatus,
+        null
     )
     from Event e
     join e.booths b
@@ -75,7 +76,7 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         null,
         b.description,
         b.viewCount,
-        null,
+        b.cooldownViewCount,
         b.likesCount,
         b.visitorsCount,
         b.commentsCount,
@@ -86,7 +87,8 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         b.updatedAt,
         b.category,
         null,
-        b.claimStatus
+        b.claimStatus,
+        null
     )
     from Booth b
     join b.owner o
@@ -141,7 +143,7 @@ where b.id in :boothIds
         b.teamNumber,
         b.title,
         b.description,
-        coalesce(b.cooldownViewCount, 0L),
+        b.cooldownViewCount,
         b.likesCount,
         b.commentsCount,
         b.titleImage,
