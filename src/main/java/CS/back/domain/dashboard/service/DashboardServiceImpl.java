@@ -3,6 +3,7 @@ package CS.back.domain.dashboard.service;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
+import CS.back.domain.analytics.service.AnalyticsSessionAggregator;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.boothLike.repository.BoothLikeRepository;
@@ -42,7 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DashboardServiceImpl implements DashboardService {
     private static final DateTimeFormatter DAY_LABEL_FORMATTER = DateTimeFormatter.ofPattern("MM/dd");
-    private static final long VISITOR_SESSION_TIMEOUT_MINUTES = 30L;
+
+    private final AnalyticsSessionAggregator sessionAggregator;
 
     private static final List<AnalyticsActionType> VIEW_ACTIONS =
             List.of(AnalyticsActionType.EVENT_VIEW, AnalyticsActionType.BOOTH_VIEW);
@@ -82,7 +84,7 @@ public class DashboardServiceImpl implements DashboardService {
         List<AnalyticsLog> logs =
                 analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
                         boothId, AnalyticsActionType.BOOTH_VIEW);
-        return countVisitorSessions(logs);
+        return sessionAggregator.countVisitorSessions(logs);
     }
 
     @Override
@@ -157,7 +159,7 @@ public class DashboardServiceImpl implements DashboardService {
                 eventId, VIEW_ACTIONS_WITH_NOTICE);
         List<AnalyticsLog> eventInteractionLogs = analyticsLogRepository.findLogsByEventAndActionTypesOrderByCreatedAt(
                 eventId, EVENT_INTERACTION_ACTIONS);
-        Map<LocalDate, Long> eventSessionsByDay = countVisitorSessionsByDay(eventViewLogs);
+        Map<LocalDate, Long> eventSessionsByDay = sessionAggregator.countVisitorSessionsByDay(eventViewLogs);
         List<DashboardTrendPointDto> orgDailyViewTrend = buildDailyTrend(eventSessionsByDay, 7);
         List<DashboardTrendPointDto> orgDailyViewTrend30 = buildDailyTrend(eventSessionsByDay, 30);
         List<DashboardTrendPointDto> orgWeeklyViewTrend =
@@ -232,7 +234,7 @@ public class DashboardServiceImpl implements DashboardService {
         List<AnalyticsLog> boothViewLogs =
                 analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
                         boothId, AnalyticsActionType.BOOTH_VIEW);
-        long cooldownTotalViewUsers = countVisitorSessions(boothViewLogs);
+        long cooldownTotalViewUsers = sessionAggregator.countVisitorSessions(boothViewLogs);
         long totalInteractions = countBoothLikeAndCommentInteractions(boothId);
         long imageClickOrExpandCount = 0L;
         List<AnalyticsLog> linkLogs = analyticsLogRepository.findLogsByBoothAndActionTypesOrderByCreatedAt(
@@ -258,7 +260,7 @@ public class DashboardServiceImpl implements DashboardService {
                                         BoothOperatorDashboardResponseDto.LinkClickMetricDto::getValue)
                                 .reversed())
                         .toList();
-        Map<LocalDate, Long> visitorSessionsByDay = countVisitorSessionsByDay(boothViewLogs);
+        Map<LocalDate, Long> visitorSessionsByDay = sessionAggregator.countVisitorSessionsByDay(boothViewLogs);
         List<DashboardTrendPointDto> dailyViewTrend = buildDailyTrend(visitorSessionsByDay, 7);
         List<DashboardTrendPointDto> dailyViewTrend30 = buildDailyTrend(visitorSessionsByDay, 30);
         List<DashboardTrendPointDto> weeklyViewTrend =
@@ -475,7 +477,7 @@ public class DashboardServiceImpl implements DashboardService {
     private long countEventSessionViews(Long eventId) {
         List<CS.back.domain.analytics.entity.AnalyticsLog> logs =
                 analyticsLogRepository.findViewLogsByEventAndActionTypesOrderByCreatedAt(eventId, VIEW_ACTIONS_WITH_NOTICE);
-        return countVisitorSessions(logs);
+        return sessionAggregator.countVisitorSessions(logs);
     }
 
     /**
@@ -513,26 +515,6 @@ public class DashboardServiceImpl implements DashboardService {
                 .count();
     }
 
-    private Map<LocalDate, Long> countVisitorSessionsByDay(List<AnalyticsLog> logs) {
-        Map<LocalDate, List<AnalyticsLog>> byDay = new HashMap<>();
-        for (AnalyticsLog log : logs) {
-            if (log.getCreatedAt() == null) {
-                continue;
-            }
-            LocalDate day = log.getCreatedAt().toLocalDate();
-            byDay.computeIfAbsent(day, k -> new ArrayList<>()).add(log);
-        }
-        Map<LocalDate, Long> sessionsByDay = new HashMap<>();
-        for (Map.Entry<LocalDate, List<AnalyticsLog>> entry : byDay.entrySet()) {
-            List<AnalyticsLog> dayLogs = entry.getValue();
-            dayLogs.sort(
-                    Comparator.comparing(AnalyticsLog::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                            .thenComparing(AnalyticsLog::getId, Comparator.nullsLast(Comparator.naturalOrder())));
-            sessionsByDay.put(entry.getKey(), countVisitorSessions(dayLogs));
-        }
-        return sessionsByDay;
-    }
-
     private Map<LocalDate, Long> sumDailyMapIntoWeeks(Map<LocalDate, Long> daily) {
         Map<LocalDate, Long> byWeek = new HashMap<>();
         for (Map.Entry<LocalDate, Long> entry : daily.entrySet()) {
@@ -544,32 +526,8 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
-     * 동일 actor의 마지막 활동 기준으로 세션 타임아웃(30분)을 넘기면 새 방문으로 집계한다.
-     * 이벤트/부스/게시글 내부 이동은 같은 세션 내에서는 1회로 유지된다.
-     */
-    private long countVisitorSessions(List<CS.back.domain.analytics.entity.AnalyticsLog> logs) {
-        Map<String, LocalDateTime> lastAccepted = new HashMap<>();
-        long count = 0L;
-        for (CS.back.domain.analytics.entity.AnalyticsLog log : logs) {
-            if (log.getCreatedAt() == null || log.getActorKey() == null || log.getActorKey().isBlank()) {
-                continue;
-            }
-            String actorKey = log.getActorKey();
-            LocalDateTime prev = lastAccepted.get(actorKey);
-            if (prev == null
-                    || Duration.between(prev, log.getCreatedAt()).toMinutes() >= VISITOR_SESSION_TIMEOUT_MINUTES) {
-                count++;
-                lastAccepted.put(actorKey, log.getCreatedAt());
-                continue;
-            }
-            lastAccepted.put(actorKey, log.getCreatedAt());
-        }
-        return count;
-    }
-
-    /**
      * 기존 액션+타깃 기반 쿨다운 집계(링크 클릭 등 행동 지표용).
-     * 방문자 수는 countVisitorSessions를 사용한다.
+     * 방문자 수는 {@link AnalyticsSessionAggregator#countVisitorSessions}를 사용한다.
      */
     private long countCooldown(List<CS.back.domain.analytics.entity.AnalyticsLog> logs) {
         Map<String, LocalDateTime> lastAccepted = new HashMap<>();
