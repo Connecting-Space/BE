@@ -3,6 +3,7 @@ package CS.back.domain.analytics.service;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
+import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothSessionViewService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +23,7 @@ public class AnalyticsLogService {
 
     private final AnalyticsLogRepository analyticsLogRepository;
     private final BoothSessionViewService boothSessionViewService;
+    private final BoothRepository boothRepository;
 
     /** 회원 인증·부스 운영 등 감사 로그 (actorKey = M:{memberId}) */
     @Transactional
@@ -65,8 +67,14 @@ public class AnalyticsLogService {
         log.setActorKey(resolveActorKey(memberId, normalize(visitorUuid), request));
         analyticsLogRepository.save(log);
         if (actionType == AnalyticsActionType.BOOTH_VIEW && boothId != null) {
+            boothRepository.increaseVisitorsCount(boothId);
             boothSessionViewService.recordBoothViewIfNewSession(log);
         }
+    }
+
+    /** track POST enqueue 전 컨트롤러에서 actorKey를 미리 계산할 때 사용 */
+    public String resolveActorKeyForTrack(Long memberId, String visitorUuid, HttpServletRequest request) {
+        return resolveActorKey(memberId, normalize(visitorUuid), request);
     }
 
     public String resolveVisitorUuid(String providedVisitorUuid, HttpServletRequest request) {

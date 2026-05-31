@@ -9,7 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** readOnly GET 트랜잭션과 분리된 cooldown_view_count 저장 — TransactionTemplate으로 self-invocation 회피 */
+/** cooldown_view_count 저장 — {@link BoothCooldownViewSyncScheduler} 배치 job 전용 (GET 경로에서는 사용하지 않음) */
 @Slf4j
 @Service
 @RequiredArgsConstructor

@@ -1,10 +1,12 @@
 package CS.back.domain.booth.repository;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.entity.Booth;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -175,4 +177,19 @@ where b.id in :boothIds
 
     @Query("select b.id from Booth b order by b.id asc")
     List<Long> findAllBoothIds();
+
+    @Query("""
+        select b.id
+        from Booth b
+        where coalesce(b.cooldownViewCount, 0) = 0
+          and exists (
+              select 1
+              from AnalyticsLog l
+              where l.boothId = b.id
+                and l.actionType = :actionType
+          )
+        order by b.id asc
+        """)
+    List<Long> findBoothIdsNeedingCooldownViewSync(
+            @Param("actionType") AnalyticsActionType actionType, Pageable pageable);
 }

@@ -158,3 +158,8 @@ app:
       member-max-per-hour: ${RATE_LIMIT_UPLOAD_MEMBER_H:30}
     write:
       member-max-per-10-minutes: ${RATE_LIMIT_WRITE_MEMBER_10M:15}
+
+analytics:
+  track:
+    flush-ms: ${ANALYTICS_TRACK_FLUSH_MS:1000}
+    batch-size: ${ANALYTICS_TRACK_BATCH_SIZE:100}

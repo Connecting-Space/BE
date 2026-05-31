@@ -6,7 +6,6 @@ import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.dashboard.service.DashboardService;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 부스 목록·상세의 {@code cooldownViewCount}를 운영 대시보드 「총 방문자 수」와 동일한 analytics 세션 집계로 맞춥니다.
- * 목록 GET은 응답 DTO 채운 뒤 {@link BoothCooldownViewCountWriter}로 컬럼 저장(별도 쓰기 TX).
+ * GET 응답은 읽기 전용 — 컬럼 저장은 {@link BoothCooldownViewSyncScheduler} 배치 job이 담당합니다.
  */
 @Service
 @RequiredArgsConstructor
@@ -24,9 +23,8 @@ public class BoothCooldownViewSyncService {
 
     private final AnalyticsLogRepository analyticsLogRepository;
     private final DashboardService dashboardService;
-    private final BoothCooldownViewCountWriter cooldownViewCountWriter;
 
-    /** GET /api/events/{id}/booths — 세션 조회수 계산 후 응답·컬럼 동기화 */
+    /** GET /api/events/{id}/booths — 저장된 컬럼 또는 analytics 집계로 응답만 채움 */
     public void enrichPublicListItems(List<BoothPublicListItemDto> items) {
         if (items == null || items.isEmpty()) {
             return;
@@ -53,21 +51,14 @@ public class BoothCooldownViewSyncService {
         }
         Map<Long, Long> sessionCounts = dashboardService.countCooldownAppliedBoothViewsByBoothIds(boothIds);
         Set<Long> syncedIds = new HashSet<>(boothIds);
-        Map<Long, Long> toPersist = new HashMap<>();
-        applyCountsToPublicList(items, sessionCounts, syncedIds, toPersist);
-        cooldownViewCountWriter.persistCountsSafely(toPersist);
+        applyCountsToPublicList(items, sessionCounts, syncedIds);
     }
 
     public void enrichBoothResponseDto(BoothResponseDto dto) {
         if (dto == null || dto.getId() == null) {
             return;
         }
-        Long stored = dto.getCooldownViewCount();
-        long count = resolveCooldownViewCount(dto.getId(), stored);
-        dto.setCooldownViewCount(count);
-        if (count > 0 && (stored == null || stored == 0)) {
-            cooldownViewCountWriter.persistCountSafely(dto.getId(), count);
-        }
+        dto.setCooldownViewCount(resolveCooldownViewCount(dto.getId(), dto.getCooldownViewCount()));
     }
 
     private long resolveCooldownViewCount(Long boothId, Long storedCount) {
@@ -92,15 +83,13 @@ public class BoothCooldownViewSyncService {
     private void applyCountsToPublicList(
             List<BoothPublicListItemDto> items,
             Map<Long, Long> sessionCounts,
-            Set<Long> syncedIds,
-            Map<Long, Long> toPersist) {
+            Set<Long> syncedIds) {
         for (BoothPublicListItemDto item : items) {
             if (item.getId() == null || !syncedIds.contains(item.getId())) {
                 continue;
             }
             long count = sessionCounts.getOrDefault(item.getId(), 0L);
             item.setCooldownViewCount(count);
-            toPersist.put(item.getId(), count);
         }
     }
 }

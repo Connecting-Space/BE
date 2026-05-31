@@ -1,8 +1,10 @@
 package CS.back.domain.analytics.controller;
 
+import CS.back.domain.analytics.dto.AnalyticsTrackCommand;
 import CS.back.domain.analytics.dto.AnalyticsTrackRequestDto;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
+import CS.back.domain.analytics.service.AnalyticsTrackBufferService;
 import CS.back.domain.booth.service.BoothService;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.service.EventService;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AnalyticsController {
 
     private final AnalyticsLogService analyticsLogService;
+    private final AnalyticsTrackBufferService analyticsTrackBufferService;
     private final EventService eventService;
     private final BoothService boothService;
 
@@ -49,12 +52,11 @@ public class AnalyticsController {
                 return ApiResponse.toResponseEntity(SuccessCode.OK, null);
             }
         }
-        String visitorUuid = analyticsLogService.resolveVisitorUuid(requestDto.getVisitorUuid(), request);
-        analyticsLogService.track(
+        enqueueTrack(
                 eventId,
                 requestDto.getBoothId(),
                 memberId,
-                visitorUuid,
+                requestDto.getVisitorUuid(),
                 requestDto.getActionType(),
                 requestDto.getTargetKey(),
                 request);
@@ -84,15 +86,39 @@ public class AnalyticsController {
             }
         }
         Long eventId = boothService.findFirstLinkedEventId(boothId).orElse(null);
-        String visitorUuid = analyticsLogService.resolveVisitorUuid(requestDto.getVisitorUuid(), request);
-        analyticsLogService.track(
+        enqueueTrack(
                 eventId,
                 boothId,
                 memberId,
-                visitorUuid,
+                requestDto.getVisitorUuid(),
                 requestDto.getActionType(),
                 requestDto.getTargetKey(),
                 request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+    }
+
+    private void enqueueTrack(
+            Long eventId,
+            Long boothId,
+            Long memberId,
+            String visitorUuid,
+            AnalyticsActionType actionType,
+            String targetKey,
+            HttpServletRequest request) {
+        if (actionType == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "actionType is required");
+        }
+        String resolvedVisitorUuid = analyticsLogService.resolveVisitorUuid(visitorUuid, request);
+        String actorKey =
+                analyticsLogService.resolveActorKeyForTrack(memberId, resolvedVisitorUuid, request);
+        analyticsTrackBufferService.enqueue(
+                new AnalyticsTrackCommand(
+                        eventId,
+                        boothId,
+                        memberId,
+                        resolvedVisitorUuid,
+                        actorKey,
+                        actionType,
+                        targetKey));
     }
 }
