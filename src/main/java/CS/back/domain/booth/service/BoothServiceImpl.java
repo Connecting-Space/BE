@@ -351,6 +351,12 @@ public class BoothServiceImpl implements BoothService {
     @Override
     @Transactional
     public BoothResponseDto getBooth(Long memberId, Long boothId) {
+        return getBooth(memberId, boothId, false);
+    }
+
+    @Override
+    @Transactional
+    public BoothResponseDto getBooth(Long memberId, Long boothId, boolean includeSessionViews) {
 
         Booth booth = boothRepository.findByIdWithOwner(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
@@ -366,7 +372,11 @@ public class BoothServiceImpl implements BoothService {
                     .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
         }
 
-        return attachCooldownViewCount(BoothMapper.toResponseDto(booth));
+        BoothResponseDto dto = BoothMapper.toResponseDto(booth);
+        if (includeSessionViews) {
+            attachCooldownViewCount(dto);
+        }
+        return dto;
     }
 
     @Override

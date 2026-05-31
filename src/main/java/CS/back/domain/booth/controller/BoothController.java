@@ -109,8 +109,9 @@ public class BoothController {
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long boothId,
             @RequestParam(value = "source", required = false) String source,
+            @RequestParam(value = "includeSessionViews", defaultValue = "false") boolean includeSessionViews,
             HttpServletRequest request) {
-        BoothResponseDto booth = boothService.getBooth(memberId, boothId);
+        BoothResponseDto booth = boothService.getBooth(memberId, boothId, includeSessionViews);
         return ApiResponse.toResponseEntity(SuccessCode.OK, booth);
     }
 

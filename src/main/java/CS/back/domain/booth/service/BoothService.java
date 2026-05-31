@@ -23,6 +23,7 @@ public interface BoothService {
 
     Optional<List<BoothResponseDto>> getByEventId(Long eventId);
     BoothResponseDto getBooth(Long memberId, Long boothId);
+    BoothResponseDto getBooth(Long memberId, Long boothId, boolean includeSessionViews);
     boolean isBoothOwner(Long memberId, Long boothId);
 
     /** Linked event id for analytics when the request has no event id (e.g. booth-only track). */

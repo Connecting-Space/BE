@@ -129,4 +129,7 @@ where b.id in :boothIds
 
     @Query("select e.id from Booth b join b.events e where b.id = :boothId")
     List<Long> findLinkedEventIdsByBoothId(@Param("boothId") Long boothId);
+
+    @Query("select distinct b.id from Event e join e.booths b where e.id = :eventId")
+    List<Long> findBoothIdsByEventId(@Param("eventId") Long eventId);
 }

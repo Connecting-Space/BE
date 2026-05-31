@@ -1,9 +1,8 @@
 package CS.back.domain.event.service;
 
 import CS.back.domain.booth.dto.BoothResponseDto;
-import CS.back.domain.booth.dto.LinkDto;
-import CS.back.domain.booth.repository.BoothLinkRepository;
 import CS.back.domain.booth.repository.BoothRepository;
+import CS.back.domain.booth.util.BoothListDescriptionUtil;
 import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.dto.EventUpdateRequestDto;
@@ -30,10 +29,8 @@ import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -60,7 +57,6 @@ public class EventServiceImpl implements EventService {
     private final EventCascadeDeleteService eventCascadeDeleteService;
     private final MemberRepository memberRepository;
     private final BoothRepository boothRepository;
-    private final BoothLinkRepository boothLinkRepository;
     private final EventBoothSlotAssignmentRepository boothSlotAssignmentRepository;
     private final MapLayoutRepository mapLayoutRepository;
     private final ReactFlowMapLayoutPatcher mapLayoutPatcher;
@@ -290,14 +286,13 @@ public class EventServiceImpl implements EventService {
 
         List<Long> boothIds = new ArrayList<>(boothIdSet);
         List<BoothResponseDto> dtos = boothRepository.findBoothDtosByBoothIds(boothIds);
-        return enrichBoothDtos(dtos);
+        return enrichBoothListSummaries(dtos);
     }
 
     private Set<Long> collectLinkedBoothIds(Event event) {
         Set<Long> boothIdSet = new LinkedHashSet<>();
 
-        boothRepository.findBoothDtosByEventId(event.getId()).stream()
-                .map(BoothResponseDto::getId)
+        boothRepository.findBoothIdsByEventId(event.getId()).stream()
                 .filter(id -> id != null)
                 .forEach(boothIdSet::add);
 
@@ -317,42 +312,15 @@ public class EventServiceImpl implements EventService {
                 .or(() -> Optional.ofNullable(event.getMapLayout()).filter(json -> !json.isBlank()));
     }
 
-    private List<BoothResponseDto> enrichBoothDtos(List<BoothResponseDto> dtos) {
+    /** 공개 이벤트 부스 목록 — links·갤러리 imageUrls 제외, description 요약만. */
+    private List<BoothResponseDto> enrichBoothListSummaries(List<BoothResponseDto> dtos) {
         if (dtos.isEmpty()) {
             return dtos;
         }
-
-        List<Long> boothIds = dtos.stream()
-                .map(BoothResponseDto::getId)
-                .filter(id -> id != null)
-                .toList();
-
-        List<Object[]> imageRows = boothRepository.findImageUrlsByBoothIds(boothIds);
-
-        Map<Long, List<String>> imageMap = new HashMap<>();
-        for (Object[] row : imageRows) {
-            Long boothId = (Long) row[0];
-            String url = (String) row[1];
-            imageMap.computeIfAbsent(boothId, k -> new ArrayList<>()).add(url);
-        }
-
-        List<Object[]> linkRows = boothLinkRepository.findLinksByBoothIds(boothIds);
-
-        Map<Long, List<LinkDto>> linkMap = new HashMap<>();
-        for (Object[] row : linkRows) {
-            Long boothId = (Long) row[0];
-            String label = (String) row[1];
-            String url = (String) row[2];
-
-            linkMap.computeIfAbsent(boothId, k -> new ArrayList<>())
-                    .add(new LinkDto(label, url));
-        }
-
         for (BoothResponseDto dto : dtos) {
-            dto.setImageUrls(imageMap.getOrDefault(dto.getId(), List.of()));
-            dto.setLinks(linkMap.getOrDefault(dto.getId(), List.of()));
-            // 목록 API — cooldownViewCount(세션 집계)는 부스당 analytics 조회(N+1) 유발.
-            // 공개 이벤트 부스 목록은 Booth.viewCount 사용. 세션 수는 GET /api/booths/{id}·대시보드에서 제공.
+            dto.setDescription(BoothListDescriptionUtil.excerptForList(dto.getDescription()));
+            dto.setImageUrls(List.of());
+            dto.setLinks(List.of());
         }
         return dtos;
     }
