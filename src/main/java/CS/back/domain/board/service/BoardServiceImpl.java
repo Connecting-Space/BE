@@ -21,8 +21,8 @@ import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.service.EventRoleService;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.member.entity.Member;
+import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.repository.MemberRepository;
-import CS.back.domain.member.service.MemberService;
 import CS.back.global.entity.TargetType;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
@@ -56,7 +56,6 @@ import java.util.Set;
 public class BoardServiceImpl implements BoardService {
 
     private final MemberRepository memberRepository;
-    private final MemberService memberService;
     private final BoardRepository boardRepository;
     private final EventRepository eventRepository;
     private final EventRoleService eventRoleService;
@@ -614,7 +613,7 @@ public class BoardServiceImpl implements BoardService {
     }
 
     private void validateAuthScope(Long memberId, Board board) {
-        if (memberService.isAdmin(memberId)) {
+        if (isAdminMember(memberId)) {
             return;
         }
 
@@ -707,7 +706,7 @@ public class BoardServiceImpl implements BoardService {
     @Override
     public Optional<List<BoardResponseDto>> getBoardsByBoothId(Long boothId, Long memberId){
         List<Board> boards = boardRepository.findByBoothId(boothId);
-        boolean includeHidden = memberId != null && memberService.isAdmin(memberId);
+        boolean includeHidden = memberId != null && isAdminMember(memberId);
         List<BoardResponseDto> boardDtos = boards.stream()
                 .filter(board -> includeHidden || board.isPublic())
                 .map(board -> {
@@ -723,7 +722,7 @@ public class BoardServiceImpl implements BoardService {
     @Override
     public Optional<List<BoardResponseDto>> getBoardsByEventIdAndScope(Long eventId, BoardScope scope, Long memberId) {
         List<Board> boards = boardRepository.findByEventIdAndScope(eventId, scope);
-        boolean includeHidden = memberId != null && memberService.isAdmin(memberId);
+        boolean includeHidden = memberId != null && isAdminMember(memberId);
         Comparator<BoardResponseDto> sort =
                 scope == BoardScope.EVENT_FREE
                         ? Comparator.comparing(BoardResponseDto::getId, Comparator.reverseOrder())
@@ -771,13 +770,22 @@ public class BoardServiceImpl implements BoardService {
         if (memberId == null) {
             throw new ApiException(ErrorCode.BOARD_NOT_FOUND);
         }
-        if (memberService.isAdmin(memberId)) {
+        if (isAdminMember(memberId)) {
             return;
         }
         if (board.getAuthor() != null && board.getAuthor().getId().equals(memberId)) {
             return;
         }
         throw new ApiException(ErrorCode.BOARD_NOT_FOUND);
+    }
+
+    private boolean isAdminMember(Long memberId) {
+        if (memberId == null) {
+            return false;
+        }
+        return memberRepository.findById(memberId)
+                .map(member -> member.getRole() == Role.ADMIN)
+                .orElse(false);
     }
 }
 
