@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 부스 목록·상세의 {@code cooldownViewCount}를 운영 대시보드 「총 방문자 수」와 동일한 analytics 세션 집계로 맞춥니다.
- * GET(읽기) 경로에서는 DTO만 채우고, DB 저장은 {@link BoothCooldownViewCountWriter}가 별도 쓰기 트랜잭션에서 처리합니다.
+ * 목록 GET은 응답 DTO 채운 뒤 {@link BoothCooldownViewCountWriter}로 컬럼 저장(별도 쓰기 TX).
  */
 @Service
 @RequiredArgsConstructor
@@ -26,7 +26,7 @@ public class BoothCooldownViewSyncService {
     private final DashboardService dashboardService;
     private final BoothCooldownViewCountWriter cooldownViewCountWriter;
 
-    /** GET /api/events/{id}/booths — 조회수 집계(읽기). 저장 실패해도 목록 응답은 성공 */
+    /** GET /api/events/{id}/booths — 세션 조회수 계산 후 응답·컬럼 동기화 */
     public void enrichPublicListItems(List<BoothPublicListItemDto> items) {
         if (items == null || items.isEmpty()) {
             return;
