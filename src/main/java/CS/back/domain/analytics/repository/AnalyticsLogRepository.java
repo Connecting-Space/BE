@@ -88,6 +88,16 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("since") java.time.LocalDateTime since);
 
     @Query("""
+        select distinct l.boothId
+        from AnalyticsLog l
+        where l.boothId in :boothIds
+          and l.actionType = :actionType
+    """)
+    List<Long> findBoothIdsWithViewLogsAmong(
+            @Param("boothIds") Collection<Long> boothIds,
+            @Param("actionType") AnalyticsActionType actionType);
+
+    @Query("""
         select l
         from AnalyticsLog l
         where l.boothId = :boothId

@@ -3,6 +3,7 @@ package CS.back.domain.event.service;
 import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.util.BoothListDescriptionUtil;
+import CS.back.domain.booth.service.BoothCooldownViewSyncService;
 import CS.back.domain.event.dto.EventCreateRequestDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.dto.EventUpdateRequestDto;
@@ -64,6 +65,7 @@ public class EventServiceImpl implements EventService {
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
     private final DashboardService dashboardService;
+    private final BoothCooldownViewSyncService boothCooldownViewSyncService;
 
     @Override
     @Transactional
@@ -291,10 +293,8 @@ public class EventServiceImpl implements EventService {
                 continue;
             }
             item.setDescription(BoothListDescriptionUtil.excerptForList(item.getDescription()));
-            if (item.getCooldownViewCount() == null) {
-                item.setCooldownViewCount(0L);
-            }
         }
+        boothCooldownViewSyncService.enrichPublicListItems(items);
         return items;
     }
 

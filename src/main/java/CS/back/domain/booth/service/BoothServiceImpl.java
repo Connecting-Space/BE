@@ -87,6 +87,7 @@ public class BoothServiceImpl implements BoothService {
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
     private final ContentConsentHistoryService contentConsentHistoryService;
+    private final BoothCooldownViewSyncService boothCooldownViewSyncService;
 
     private static String trimToNull(String value) {
         if (value == null) {
@@ -378,6 +379,7 @@ public class BoothServiceImpl implements BoothService {
         }
 
         BoothResponseDto dto = BoothMapper.toResponseDto(booth);
+        boothCooldownViewSyncService.enrichBoothResponseDto(dto);
         boolean managedByRequester = isBoothManager(memberId, booth);
         dto.setOwnedByRequester(managedByRequester);
         applyPublicPrivacy(dto, managedByRequester);
