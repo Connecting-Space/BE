@@ -18,6 +18,8 @@ import lombok.Setter;
 @Builder
 public class BoothResponseDto {
 
+    /** 요청자가 부스 운영자(소유·공동운영)인지 — ownerId 노출 없이 권한 UI 판별용 */
+    private Boolean ownedByRequester;
     private Long id;
     /** 부스 소유자(Member) ID — 클라이언트에서 수정 권한 판별에 사용 */
     private Long ownerId;

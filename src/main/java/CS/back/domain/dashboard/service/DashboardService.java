@@ -2,6 +2,8 @@ package CS.back.domain.dashboard.service;
 
 import CS.back.domain.dashboard.dto.BoothOperatorDashboardResponseDto;
 import CS.back.domain.dashboard.dto.OrganizerDashboardResponseDto;
+import java.util.Collection;
+import java.util.Map;
 
 public interface DashboardService {
     OrganizerDashboardResponseDto getOrganizerDashboard(Long eventId);
@@ -13,6 +15,9 @@ public interface DashboardService {
      */
     long countCooldownAppliedEventViews(Long eventId);
 
-    /** 부스 운영자 대시보드 「총 방문자 수」와 동일 기준 — BOOTH_VIEW actor 세션 기반(30분) */
+    /** 부스 운영자 대시보드 「총 방문자 수」와 동일 기준 — BOOTH_VIEW actor 세션 기반(30min) */
     long countCooldownAppliedBoothViews(Long boothId);
+
+    /** 이벤트 부스 목록 — 부스 ID별 BOOTH_VIEW 세션 수 일괄 집계(쿼리 1회) */
+    Map<Long, Long> countCooldownAppliedBoothViewsByBoothIds(Collection<Long> boothIds);
 }

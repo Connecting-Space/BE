@@ -1,5 +1,6 @@
 package CS.back.domain.booth.repository;
 
+import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.dto.BoothResponseDto;
 import CS.back.domain.booth.entity.Booth;
 import java.util.List;
@@ -132,4 +133,44 @@ where b.id in :boothIds
 
     @Query("select distinct b.id from Event e join e.booths b where e.id = :eventId")
     List<Long> findBoothIdsByEventId(@Param("eventId") Long eventId);
+
+    @Query("""
+    select new CS.back.domain.booth.dto.BoothPublicListItemDto(
+        b.id,
+        b.name,
+        b.teamNumber,
+        b.title,
+        b.description,
+        coalesce(b.cooldownViewCount, 0L),
+        b.likesCount,
+        b.commentsCount,
+        b.titleImage,
+        b.category,
+        b.claimStatus
+    )
+    from Booth b
+    where b.id in :boothIds
+    order by b.id asc
+""")
+    List<BoothPublicListItemDto> findPublicListDtosByBoothIds(
+            @Param("boothIds") List<Long> boothIds);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Booth b
+        set b.cooldownViewCount = coalesce(b.cooldownViewCount, 0) + 1
+        where b.id = :boothId
+    """)
+    int incrementCooldownViewCount(@Param("boothId") Long boothId);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Booth b
+        set b.cooldownViewCount = :count
+        where b.id = :boothId
+    """)
+    int setCooldownViewCount(@Param("boothId") Long boothId, @Param("count") Long count);
+
+    @Query("select b.id from Booth b order by b.id asc")
+    List<Long> findAllBoothIds();
 }

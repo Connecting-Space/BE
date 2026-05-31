@@ -3,6 +3,7 @@ package CS.back.domain.analytics.service;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
+import CS.back.domain.booth.service.BoothSessionViewService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +21,7 @@ public class AnalyticsLogService {
     private static final String VISITOR_COOKIE = "VISITOR_ID";
 
     private final AnalyticsLogRepository analyticsLogRepository;
+    private final BoothSessionViewService boothSessionViewService;
 
     /** 회원 인증·부스 운영 등 감사 로그 (actorKey = M:{memberId}) */
     @Transactional
@@ -62,6 +64,9 @@ public class AnalyticsLogService {
         log.setTargetKey(normalize(targetKey));
         log.setActorKey(resolveActorKey(memberId, normalize(visitorUuid), request));
         analyticsLogRepository.save(log);
+        if (actionType == AnalyticsActionType.BOOTH_VIEW && boothId != null) {
+            boothSessionViewService.recordBoothViewIfNewSession(log);
+        }
     }
 
     public String resolveVisitorUuid(String providedVisitorUuid, HttpServletRequest request) {

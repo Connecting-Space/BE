@@ -2,7 +2,7 @@ package CS.back.domain.event.controller;
 
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
-import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.service.EventService;
 import CS.back.global.response.ApiResponse;
@@ -92,9 +92,9 @@ public class EventController {
     }
 
     @GetMapping("/{eventId}/booths")
-    public ResponseEntity<ApiResponse<List<BoothResponseDto>>> getBoothsForEvent(
+    public ResponseEntity<ApiResponse<List<BoothPublicListItemDto>>> getBoothsForEvent(
             @PathVariable Long eventId) {
-        List<BoothResponseDto> booths = eventService.getBoothsByEventId(eventId);
+        List<BoothPublicListItemDto> booths = eventService.getBoothsByEventId(eventId);
         return ApiResponse.toResponseEntity(SuccessCode.OK, booths);
     }
 }

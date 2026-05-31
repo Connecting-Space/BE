@@ -1,0 +1,7 @@
+-- 기존 analytics BOOTH_VIEW 로그를 booth.cooldown_view_count 컬럼에 반영하려면
+-- 백엔드 일회성 backfill(Admin/로컬)을 실행하세요. JPA ddl-auto=update 로 컬럼 생성 후:
+--
+--   ./gradlew bootRun --args='--backfill.booth-session-views=true'
+--
+-- 또는 부스별 DashboardService.countCooldownAppliedBoothViews 로 계산 후 UPDATE.
+-- 공개 목록 API는 이 컬럼만 읽으며 analytics 전량 로드는 하지 않습니다.

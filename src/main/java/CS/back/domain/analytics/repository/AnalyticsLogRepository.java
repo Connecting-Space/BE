@@ -64,6 +64,32 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
     @Query("""
         select l
         from AnalyticsLog l
+        where l.boothId in :boothIds
+          and l.actionType = :actionType
+        order by l.boothId asc, l.createdAt asc, l.id asc
+    """)
+    List<AnalyticsLog> findViewLogsByBoothIdsAndActionTypeOrderByCreatedAt(
+            @Param("boothIds") Collection<Long> boothIds,
+            @Param("actionType") AnalyticsActionType actionType);
+
+    @Query("""
+        select l
+        from AnalyticsLog l
+        where l.boothId = :boothId
+          and l.actionType = :actionType
+          and l.createdAt >= :since
+          and l.actorKey = :actorKey
+        order by l.createdAt asc, l.id asc
+    """)
+    List<AnalyticsLog> findViewLogsByBoothActorSince(
+            @Param("boothId") Long boothId,
+            @Param("actorKey") String actorKey,
+            @Param("actionType") AnalyticsActionType actionType,
+            @Param("since") java.time.LocalDateTime since);
+
+    @Query("""
+        select l
+        from AnalyticsLog l
         where l.boothId = :boothId
           and l.actionType in :actionTypes
         order by l.createdAt asc, l.id asc

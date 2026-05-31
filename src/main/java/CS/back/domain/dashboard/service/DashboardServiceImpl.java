@@ -24,6 +24,7 @@ import CS.back.global.util.ApiDateTimeFormat;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -85,6 +86,22 @@ public class DashboardServiceImpl implements DashboardService {
                 analyticsLogRepository.findViewLogsByBoothAndActionTypeOrderByCreatedAt(
                         boothId, AnalyticsActionType.BOOTH_VIEW);
         return sessionAggregator.countVisitorSessions(logs);
+    }
+
+    @Override
+    public Map<Long, Long> countCooldownAppliedBoothViewsByBoothIds(Collection<Long> boothIds) {
+        if (boothIds == null || boothIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids =
+                boothIds.stream().filter(id -> id != null).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        List<AnalyticsLog> logs =
+                analyticsLogRepository.findViewLogsByBoothIdsAndActionTypeOrderByCreatedAt(
+                        ids, AnalyticsActionType.BOOTH_VIEW);
+        return sessionAggregator.countVisitorSessionsByBoothId(logs, ids);
     }
 
     @Override

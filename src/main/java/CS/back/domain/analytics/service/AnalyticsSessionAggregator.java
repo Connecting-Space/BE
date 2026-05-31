@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -236,5 +237,30 @@ public class AnalyticsSessionAggregator {
                         Comparator.comparing(AnalyticsLog::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
                                 .thenComparing(AnalyticsLog::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
+    }
+
+    /** 부스 ID별 BOOTH_VIEW 세션 수 — logs는 findViewLogsByBoothIdsAndActionTypeOrderByCreatedAt 결과 */
+    public Map<Long, Long> countVisitorSessionsByBoothId(
+            List<AnalyticsLog> logs, Collection<Long> boothIds) {
+        Map<Long, List<AnalyticsLog>> byBooth = new HashMap<>();
+        if (logs != null) {
+            for (AnalyticsLog log : logs) {
+                if (log.getBoothId() == null) {
+                    continue;
+                }
+                byBooth.computeIfAbsent(log.getBoothId(), k -> new ArrayList<>()).add(log);
+            }
+        }
+        Map<Long, Long> result = new HashMap<>();
+        if (boothIds == null) {
+            return result;
+        }
+        for (Long boothId : boothIds) {
+            if (boothId == null) {
+                continue;
+            }
+            result.put(boothId, countVisitorSessions(byBooth.getOrDefault(boothId, List.of())));
+        }
+        return result;
     }
 }

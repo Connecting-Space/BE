@@ -1,6 +1,6 @@
 package CS.back.domain.event.service;
 
-import CS.back.domain.booth.dto.BoothResponseDto;
+import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.util.BoothListDescriptionUtil;
 import CS.back.domain.event.dto.EventCreateRequestDto;
@@ -273,7 +273,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
-    public List<BoothResponseDto> getBoothsByEventId(Long eventId) {
+    public List<BoothPublicListItemDto> getBoothsByEventId(Long eventId) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
@@ -285,8 +285,14 @@ public class EventServiceImpl implements EventService {
         }
 
         List<Long> boothIds = new ArrayList<>(boothIdSet);
-        List<BoothResponseDto> dtos = boothRepository.findBoothDtosByBoothIds(boothIds);
-        return enrichBoothListSummaries(dtos);
+        List<BoothPublicListItemDto> items = boothRepository.findPublicListDtosByBoothIds(boothIds);
+        for (BoothPublicListItemDto item : items) {
+            if (item.getId() == null) {
+                continue;
+            }
+            item.setDescription(BoothListDescriptionUtil.excerptForList(item.getDescription()));
+        }
+        return items;
     }
 
     private Set<Long> collectLinkedBoothIds(Event event) {
@@ -310,19 +316,6 @@ public class EventServiceImpl implements EventService {
                 .map(MapLayout::getMapJson)
                 .filter(json -> json != null && !json.isBlank())
                 .or(() -> Optional.ofNullable(event.getMapLayout()).filter(json -> !json.isBlank()));
-    }
-
-    /** 공개 이벤트 부스 목록 — links·갤러리 imageUrls 제외, description 요약만. */
-    private List<BoothResponseDto> enrichBoothListSummaries(List<BoothResponseDto> dtos) {
-        if (dtos.isEmpty()) {
-            return dtos;
-        }
-        for (BoothResponseDto dto : dtos) {
-            dto.setDescription(BoothListDescriptionUtil.excerptForList(dto.getDescription()));
-            dto.setImageUrls(List.of());
-            dto.setLinks(List.of());
-        }
-        return dtos;
     }
 
     private List<String> extractS3Urls(String raw) {

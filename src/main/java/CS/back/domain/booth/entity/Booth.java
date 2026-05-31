@@ -71,6 +71,10 @@ public class Booth extends BaseEntity {
     @Column(name = "viewCount")
     private Integer viewCount = 0;
 
+    /** analytics BOOTH_VIEW 세션 집계(15초 burst + 30분) — 목록·상세 조회 시 재계산하지 않음 */
+    @Column(name = "cooldown_view_count")
+    private Long cooldownViewCount = 0L;
+
     @Column(name = "likesCount")
     private Integer likesCount = 0;
 

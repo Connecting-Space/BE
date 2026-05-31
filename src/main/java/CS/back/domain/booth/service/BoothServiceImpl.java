@@ -19,7 +19,6 @@ import CS.back.domain.consent.entity.ContentConsentActionType;
 import CS.back.domain.consent.service.ContentConsentHistoryService;
 import CS.back.domain.booth.dto.CreateRequestDto;
 import CS.back.domain.comment.repository.CommentRepository;
-import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.evaluation.entity.Evaluation;
 import CS.back.domain.evaluation.entity.EvaluationAssignment;
 import CS.back.domain.evaluation.entity.EvaluationTargetType;
@@ -88,7 +87,6 @@ public class BoothServiceImpl implements BoothService {
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
     private final ContentConsentHistoryService contentConsentHistoryService;
-    private final DashboardService dashboardService;
 
     private static String trimToNull(String value) {
         if (value == null) {
@@ -99,11 +97,18 @@ public class BoothServiceImpl implements BoothService {
     }
 
     private BoothResponseDto attachCooldownViewCount(BoothResponseDto dto) {
-        if (dto == null || dto.getId() == null) {
-            return dto;
-        }
-        dto.setCooldownViewCount(dashboardService.countCooldownAppliedBoothViews(dto.getId()));
         return dto;
+    }
+
+    private void applyPublicPrivacy(BoothResponseDto dto, boolean managedByRequester) {
+        if (dto == null || managedByRequester) {
+            return;
+        }
+        dto.setOwnerId(null);
+        dto.setOwnerName(null);
+        dto.setOwnerProfileImageUrl(null);
+        dto.setViewCount(null);
+        dto.setVisitorsCount(null);
     }
 
     @Override
@@ -373,9 +378,9 @@ public class BoothServiceImpl implements BoothService {
         }
 
         BoothResponseDto dto = BoothMapper.toResponseDto(booth);
-        if (includeSessionViews) {
-            attachCooldownViewCount(dto);
-        }
+        boolean managedByRequester = isBoothManager(memberId, booth);
+        dto.setOwnedByRequester(managedByRequester);
+        applyPublicPrivacy(dto, managedByRequester);
         return dto;
     }
 
