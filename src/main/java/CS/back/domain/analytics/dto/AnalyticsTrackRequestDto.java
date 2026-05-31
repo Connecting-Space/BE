@@ -11,4 +11,6 @@ public class AnalyticsTrackRequestDto {
     private AnalyticsActionType actionType;
     private String visitorUuid;
     private String targetKey;
+    /** MOBILE, DESKTOP, TABLET — 클라이언트 힌트(없으면 User-Agent로 추론) */
+    private String deviceType;
 }

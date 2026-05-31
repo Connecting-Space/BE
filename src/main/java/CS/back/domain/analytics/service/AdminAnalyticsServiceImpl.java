@@ -594,6 +594,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .visitorUuid(log.getVisitorUuid())
                 .actorKey(log.getActorKey())
                 .targetKey(log.getTargetKey())
+                .clientIp(log.getClientIp())
+                .deviceType(log.getDeviceType() != null ? log.getDeviceType().name() : null)
                 .createdAt(ApiDateTimeFormat.format(log.getCreatedAt()))
                 .build();
     }

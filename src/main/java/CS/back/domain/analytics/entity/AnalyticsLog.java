@@ -52,4 +52,12 @@ public class AnalyticsLog extends BaseEntity {
 
     @Column(name = "target_key", length = 255)
     private String targetKey;
+
+    /** 접속 IP (X-Forwarded-For / X-Real-IP / RemoteAddr) */
+    @Column(name = "client_ip", length = 45)
+    private String clientIp;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "device_type", length = 20)
+    private AnalyticsDeviceType deviceType;
 }

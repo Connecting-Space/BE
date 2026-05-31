@@ -1,10 +1,12 @@
 package CS.back.domain.analytics.service;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.entity.AnalyticsDeviceType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothSessionViewService;
+import CS.back.global.security.ratelimit.ClientIpResolver;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,7 @@ public class AnalyticsLogService {
     private final AnalyticsLogRepository analyticsLogRepository;
     private final BoothSessionViewService boothSessionViewService;
     private final BoothRepository boothRepository;
+    private final AnalyticsClientContextResolver clientContextResolver;
 
     /** 회원 인증·부스 운영 등 감사 로그 (actorKey = M:{memberId}) */
     @Transactional
@@ -45,6 +48,7 @@ public class AnalyticsLogService {
         log.setActionType(actionType);
         log.setTargetKey(normalize(targetKey));
         log.setActorKey("M:" + memberId);
+        applyClientContext(log, request, null);
         analyticsLogRepository.save(log);
     }
 
@@ -65,6 +69,7 @@ public class AnalyticsLogService {
         log.setActionType(actionType);
         log.setTargetKey(normalize(targetKey));
         log.setActorKey(resolveActorKey(memberId, normalize(visitorUuid), request));
+        applyClientContext(log, request, null);
         analyticsLogRepository.save(log);
         if (actionType == AnalyticsActionType.BOOTH_VIEW && boothId != null) {
             boothRepository.increaseVisitorsCount(boothId);
@@ -72,9 +77,16 @@ public class AnalyticsLogService {
         }
     }
 
-    /** track POST enqueue 전 컨트롤러에서 actorKey를 미리 계산할 때 사용 */
+    /** track POST enqueue 전 컨트롤러에서 actorKey·클라이언트 컨텍스트를 미리 계산할 때 사용 */
     public String resolveActorKeyForTrack(Long memberId, String visitorUuid, HttpServletRequest request) {
         return resolveActorKey(memberId, normalize(visitorUuid), request);
+    }
+
+    public AnalyticsClientContext resolveClientContext(HttpServletRequest request, String deviceTypeHint) {
+        if (request == null) {
+            return new AnalyticsClientContext(null, AnalyticsDeviceType.UNKNOWN);
+        }
+        return clientContextResolver.resolve(request, deviceTypeHint);
     }
 
     public String resolveVisitorUuid(String providedVisitorUuid, HttpServletRequest request) {
@@ -113,9 +125,23 @@ public class AnalyticsLogService {
         if (visitorUuid != null) {
             return "V:" + visitorUuid;
         }
-        String ip = normalize(request.getRemoteAddr());
+        String ip = normalize(ClientIpResolver.resolve(request));
         String ua = normalize(request.getHeader("User-Agent"));
         return "G:" + sha256((ip == null ? "" : ip) + "|" + (ua == null ? "" : ua));
+    }
+
+    private void applyClientContext(AnalyticsLog log, HttpServletRequest request, String deviceTypeHint) {
+        AnalyticsClientContext ctx = resolveClientContext(request, deviceTypeHint);
+        log.setClientIp(ctx.clientIp());
+        log.setDeviceType(ctx.deviceType());
+    }
+
+    public void applyClientContext(AnalyticsLog log, AnalyticsClientContext context) {
+        if (log == null || context == null) {
+            return;
+        }
+        log.setClientIp(context.clientIp());
+        log.setDeviceType(context.deviceType());
     }
 
     private String sha256(String raw) {

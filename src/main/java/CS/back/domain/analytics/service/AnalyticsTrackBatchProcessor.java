@@ -2,6 +2,7 @@ package CS.back.domain.analytics.service;
 
 import CS.back.domain.analytics.dto.AnalyticsTrackCommand;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.entity.AnalyticsDeviceType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.repository.BoothRepository;
@@ -50,6 +51,8 @@ public class AnalyticsTrackBatchProcessor {
         log.setActionType(command.actionType());
         log.setTargetKey(normalize(command.targetKey()));
         log.setActorKey(command.actorKey());
+        log.setClientIp(normalize(command.clientIp()));
+        log.setDeviceType(command.deviceType() != null ? command.deviceType() : AnalyticsDeviceType.UNKNOWN);
         return log;
     }
 

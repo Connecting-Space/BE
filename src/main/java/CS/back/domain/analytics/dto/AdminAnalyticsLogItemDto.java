@@ -23,4 +23,6 @@ public class AdminAnalyticsLogItemDto {
     private String targetKey;
     /** ISO-8601 with offset (e.g. `2026-05-30T07:57:27Z`) — DB wall clock is UTC */
     private String createdAt;
+    private String clientIp;
+    private String deviceType;
 }

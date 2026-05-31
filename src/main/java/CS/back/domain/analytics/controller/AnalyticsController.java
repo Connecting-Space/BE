@@ -3,6 +3,7 @@ package CS.back.domain.analytics.controller;
 import CS.back.domain.analytics.dto.AnalyticsTrackCommand;
 import CS.back.domain.analytics.dto.AnalyticsTrackRequestDto;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.service.AnalyticsClientContext;
 import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.analytics.service.AnalyticsTrackBufferService;
 import CS.back.domain.booth.service.BoothService;
@@ -59,6 +60,7 @@ public class AnalyticsController {
                 requestDto.getVisitorUuid(),
                 requestDto.getActionType(),
                 requestDto.getTargetKey(),
+                requestDto.getDeviceType(),
                 request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, null);
     }
@@ -93,6 +95,7 @@ public class AnalyticsController {
                 requestDto.getVisitorUuid(),
                 requestDto.getActionType(),
                 requestDto.getTargetKey(),
+                requestDto.getDeviceType(),
                 request);
         return ApiResponse.toResponseEntity(SuccessCode.OK, null);
     }
@@ -104,6 +107,7 @@ public class AnalyticsController {
             String visitorUuid,
             AnalyticsActionType actionType,
             String targetKey,
+            String deviceTypeHint,
             HttpServletRequest request) {
         if (actionType == null) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "actionType is required");
@@ -111,6 +115,8 @@ public class AnalyticsController {
         String resolvedVisitorUuid = analyticsLogService.resolveVisitorUuid(visitorUuid, request);
         String actorKey =
                 analyticsLogService.resolveActorKeyForTrack(memberId, resolvedVisitorUuid, request);
+        AnalyticsClientContext clientContext =
+                analyticsLogService.resolveClientContext(request, deviceTypeHint);
         analyticsTrackBufferService.enqueue(
                 new AnalyticsTrackCommand(
                         eventId,
@@ -119,6 +125,8 @@ public class AnalyticsController {
                         resolvedVisitorUuid,
                         actorKey,
                         actionType,
-                        targetKey));
+                        targetKey,
+                        clientContext.clientIp(),
+                        clientContext.deviceType()));
     }
 }
