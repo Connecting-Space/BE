@@ -9,7 +9,9 @@ public interface AdminAnalyticsService {
             Long eventId,
             Long boothId,
             AnalyticsActionType actionType,
-            Long memberId,
+            Long memberFilterId,
+            String memberName,
+            String memberEmail,
             String visitorUuid,
             String actorKey,
             int page,
@@ -19,7 +21,9 @@ public interface AdminAnalyticsService {
             Long eventId,
             Long boothId,
             AnalyticsActionType actionType,
-            Long memberId,
+            Long memberFilterId,
+            String memberName,
+            String memberEmail,
             String visitorUuid,
             String actorKey);
 }

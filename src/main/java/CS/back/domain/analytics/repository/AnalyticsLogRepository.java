@@ -2,9 +2,9 @@ package CS.back.domain.analytics.repository;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.time.LocalDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -113,7 +113,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
         where (:eventId is null or l.eventId = :eventId)
           and (:boothId is null or l.boothId = :boothId)
           and (:actionType is null or l.actionType = :actionType)
-          and (:memberId is null or l.memberId = :memberId)
+          and (:applyMemberIds = false or l.memberId in :memberIds)
           and (:visitorUuid is null or l.visitorUuid = :visitorUuid)
           and (:actorKey is null or l.actorKey = :actorKey)
     """)
@@ -121,7 +121,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") AnalyticsActionType actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
             Pageable pageable);
@@ -133,7 +134,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
           and (:eventId is null or l.eventId = :eventId)
           and (:boothId is null or l.boothId = :boothId)
           and (:actionType is null or l.actionType = :actionType)
-          and (:memberId is null or l.memberId = :memberId)
+          and (:applyMemberIds = false or l.memberId in :memberIds)
           and (:visitorUuid is null or l.visitorUuid = :visitorUuid)
           and (:actorKey is null or l.actorKey = :actorKey)
           and l.actionType in :actionTypes
@@ -144,7 +145,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") AnalyticsActionType actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
             @Param("actionTypes") Collection<AnalyticsActionType> actionTypes);
@@ -303,7 +305,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
               AND l.action_type IN (:actionTypes)
@@ -316,7 +318,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
             @Param("actionTypes") Collection<String> actionTypes);
@@ -330,7 +333,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
             GROUP BY l.action_type
@@ -342,7 +345,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey);
 
@@ -355,7 +359,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
             """,
@@ -365,7 +369,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey);
 
@@ -378,7 +383,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
               AND l.action_type IN (:actionTypes)
@@ -389,7 +394,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
             @Param("actionTypes") Collection<String> actionTypes);
@@ -403,7 +409,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
             """,
@@ -413,7 +419,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey);
 
@@ -427,7 +434,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
               AND l.action_type IN (:actionTypes)
@@ -441,7 +448,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
             @Param("actionTypes") Collection<String> actionTypes,
@@ -457,7 +465,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:eventId IS NULL OR l.event_id = :eventId)
               AND (:boothId IS NULL OR l.booth_id = :boothId)
               AND (:actionType IS NULL OR l.action_type = :actionType)
-              AND (:memberId IS NULL OR l.member_id = :memberId)
+              AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
               AND l.action_type IN (:actionTypes)
@@ -471,7 +479,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("eventId") Long eventId,
             @Param("boothId") Long boothId,
             @Param("actionType") String actionType,
-            @Param("memberId") Long memberId,
+            @Param("applyMemberIds") boolean applyMemberIds,
+            @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
             @Param("actionTypes") Collection<String> actionTypes,

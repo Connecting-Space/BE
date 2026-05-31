@@ -43,17 +43,22 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
     private final BoothRepository boothRepository;
     private final MemberRepository memberRepository;
     private final AnalyticsSessionAggregator sessionAggregator;
+    private final AdminAnalyticsMemberFilterResolver memberFilterResolver;
 
     @Override
     public AdminAnalyticsLogPageResponseDto getLogs(
             Long eventId,
             Long boothId,
             AnalyticsActionType actionType,
-            Long memberId,
+            Long memberFilterId,
+            String memberName,
+            String memberEmail,
             String visitorUuid,
             String actorKey,
             int page,
             int size) {
+        AdminAnalyticsMemberFilter memberFilter =
+                memberFilterResolver.resolve(memberFilterId, memberName, memberEmail);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 200);
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -63,7 +68,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         eventId,
                         boothId,
                         actionType,
-                        memberId,
+                        memberFilter.applyMemberIds(),
+                        memberFilter.memberIds(),
                         normalize(visitorUuid),
                         normalize(actorKey),
                         pageable);
@@ -89,9 +95,15 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             Long eventId,
             Long boothId,
             AnalyticsActionType actionType,
-            Long memberId,
+            Long memberFilterId,
+            String memberName,
+            String memberEmail,
             String visitorUuid,
             String actorKey) {
+        AdminAnalyticsMemberFilter memberFilter =
+                memberFilterResolver.resolve(memberFilterId, memberName, memberEmail);
+        boolean applyMemberIds = memberFilter.applyMemberIds();
+        List<Long> memberIds = memberFilter.memberIds();
         String actionTypeParam = AdminAnalyticsOverviewSupport.actionTypeParam(actionType);
         String visitor = normalize(visitorUuid);
         String actor = normalize(actorKey);
@@ -110,7 +122,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 viewActionTypes.isEmpty()
                         ? List.of()
                         : analyticsLogRepository.findLogsForAdminFiltersSince(
-                                since60, eventId, boothId, actionType, memberId, visitor, actor, viewActionTypes);
+                                since60, eventId, boothId, actionType, applyMemberIds, memberIds, visitor, actor, viewActionTypes);
 
         List<AnalyticsLog> viewLogs30 = filterLogsSince(viewLogs60, since30);
 
@@ -128,7 +140,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 eventId,
                                 boothId,
                                 actionTypeParam,
-                                memberId,
+                                applyMemberIds,
+                                memberIds,
                                 visitor,
                                 actor,
                                 AdminAnalyticsOverviewSupport.ENGAGEMENT_ACTION_NAMES));
@@ -140,7 +153,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 eventId,
                                 boothId,
                                 actionTypeParam,
-                                memberId,
+                                applyMemberIds,
+                                memberIds,
                                 visitor,
                                 actor,
                                 AdminAnalyticsOverviewSupport.MEMBER_ACTION_NAMES));
@@ -163,13 +177,13 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
 
         long totalLogs30d =
                 analyticsLogRepository.countAllLogsForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, memberId, visitor, actor);
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor);
 
         long viewEvents30d = sessionAggregator.countVisitorSessions(viewLogs30);
 
         long uniqueActors30d =
                 analyticsLogRepository.countDistinctActorsForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, memberId, visitor, actor);
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor);
 
         long engagements30d =
                 engagementActionTypes.isEmpty()
@@ -179,7 +193,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 eventId,
                                 boothId,
                                 actionTypeParam,
-                                memberId,
+                                applyMemberIds,
+                                memberIds,
                                 visitor,
                                 actor,
                                 engagementActionTypes.stream().map(Enum::name).toList());
@@ -190,7 +205,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         eventId,
                         boothId,
                         actionTypeParam,
-                        memberId,
+                        applyMemberIds,
+                        memberIds,
                         visitor,
                         actor,
                         List.of("MEMBER_SIGNUP"));
@@ -201,7 +217,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         eventId,
                         boothId,
                         actionTypeParam,
-                        memberId,
+                        applyMemberIds,
+                        memberIds,
                         visitor,
                         actor,
                         List.of("MEMBER_LOGIN"));
@@ -209,24 +226,25 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         long eventViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "EVENT_VIEW");
         long boothViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "BOOTH_VIEW");
         long boardViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "BOARD_VIEW");
-        long boothLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "BOOTH_LIKE");
-        long eventLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "EVENT_LIKE");
-        long comments30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "COMMENT");
+        long boothLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "BOOTH_LIKE");
+        long eventLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "EVENT_LIKE");
+        long comments30d = countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "COMMENT");
         long externalLinkClicks30d =
-                countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "EXTERNAL_LINK_CLICK");
+                countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "EXTERNAL_LINK_CLICK");
         long boothOperations30d =
                 analyticsLogRepository.countLogsForAdminFilters(
                         since30,
                         eventId,
                         boothId,
                         actionTypeParam,
-                        memberId,
+                        applyMemberIds,
+                        memberIds,
                         visitor,
                         actor,
                         AdminAnalyticsOverviewSupport.BOOTH_OPERATION_ACTION_NAMES);
 
         List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = buildActionBreakdown(
-                since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, viewLogs30);
+                since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, viewLogs30);
 
         List<AdminAnalyticsOverviewResponseDto.EngagementMixDto> engagementMix =
                 buildEngagementMix(breakdown, viewEvents30d);
@@ -244,7 +262,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 eventId,
                                 boothId,
                                 actionTypeParam,
-                                memberId,
+                                applyMemberIds,
+                                memberIds,
                                 visitor,
                                 actor,
                                 AdminAnalyticsOverviewSupport.ENGAGEMENT_ACTION_NAMES,
@@ -293,12 +312,13 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             Long eventId,
             Long boothId,
             String actionTypeParam,
-            Long memberId,
+            boolean applyMemberIds,
+            List<Long> memberIds,
             String visitor,
             String actor,
             String actionName) {
         return analyticsLogRepository.countLogsForAdminFilters(
-                since, eventId, boothId, actionTypeParam, memberId, visitor, actor, List.of(actionName));
+                since, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, List.of(actionName));
     }
 
     private List<AnalyticsLog> filterLogsSince(List<AnalyticsLog> logs, LocalDateTime since) {
@@ -315,14 +335,15 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             Long eventId,
             Long boothId,
             String actionTypeParam,
-            Long memberId,
+            boolean applyMemberIds,
+            List<Long> memberIds,
             String visitor,
             String actor,
             List<AnalyticsLog> viewLogs30) {
         List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = new ArrayList<>();
         for (AnalyticsLogRepository.AdminActionCountProjection row :
                 analyticsLogRepository.countByActionTypeForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, memberId, visitor, actor)) {
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor)) {
             if (row.getActionType() == null) {
                 continue;
             }
