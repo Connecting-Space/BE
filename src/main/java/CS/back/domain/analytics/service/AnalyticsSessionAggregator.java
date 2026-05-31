@@ -66,9 +66,33 @@ public class AnalyticsSessionAggregator {
         }
         List<AnalyticsLog> sorted = sortByCreatedAt(logs);
         Map<String, LocalDateTime> lastBurstAccepted = new HashMap<>();
+        Map<String, Boolean> sameSecondTarget = new HashMap<>();
         List<AnalyticsLog> kept = new ArrayList<>();
         for (AnalyticsLog log : sorted) {
-            if (log.getCreatedAt() == null || log.getActorKey() == null || log.getActorKey().isBlank()) {
+            if (log.getCreatedAt() == null) {
+                continue;
+            }
+            if (log.getActorKey() == null || log.getActorKey().isBlank()) {
+                if (!isViewAction(log.getActionType())) {
+                    kept.add(log);
+                    continue;
+                }
+                String burstKey = resolveViewBurstKey(log);
+                if (burstKey == null) {
+                    kept.add(log);
+                    continue;
+                }
+                String secondKey =
+                        log.getActionType().name()
+                                + "|"
+                                + burstKey
+                                + "|"
+                                + log.getCreatedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+                if (lastBurstAccepted.containsKey(secondKey)) {
+                    continue;
+                }
+                kept.add(log);
+                lastBurstAccepted.put(secondKey, log.getCreatedAt());
                 continue;
             }
             if (!isViewAction(log.getActionType())) {
@@ -86,8 +110,18 @@ public class AnalyticsSessionAggregator {
                     && Duration.between(prev, log.getCreatedAt()).getSeconds() < VIEW_REQUEST_BURST_SECONDS) {
                 continue;
             }
+            String sameSecondKey =
+                    log.getActionType().name()
+                            + "|"
+                            + burstKey
+                            + "|"
+                            + log.getCreatedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+            if (sameSecondTarget.containsKey(sameSecondKey)) {
+                continue;
+            }
             kept.add(log);
             lastBurstAccepted.put(dedupeKey, log.getCreatedAt());
+            sameSecondTarget.put(sameSecondKey, Boolean.TRUE);
         }
         return kept;
     }

@@ -16,6 +16,7 @@ import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -41,6 +42,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
     private final EventRepository eventRepository;
     private final BoothRepository boothRepository;
     private final MemberRepository memberRepository;
+    private final AnalyticsSessionAggregator sessionAggregator;
 
     @Override
     public AdminAnalyticsLogPageResponseDto getLogs(
@@ -97,17 +99,25 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         LocalDateTime since30 = AdminAnalyticsOverviewSupport.sinceDays(30);
         LocalDateTime since7 = AdminAnalyticsOverviewSupport.sinceDays(7);
 
-        Map<LocalDate, Long> viewByDay60 =
-                AdminAnalyticsOverviewSupport.toCountByDay(
-                        analyticsLogRepository.countByDayForAdminFilters(
-                                since60,
-                                eventId,
-                                boothId,
-                                actionTypeParam,
-                                memberId,
-                                visitor,
-                                actor,
-                                AdminAnalyticsOverviewSupport.VIEW_ACTION_NAMES));
+        List<AnalyticsActionType> viewActionTypes =
+                AdminAnalyticsOverviewSupport.viewActionTypesForQuery(actionType);
+        List<AnalyticsActionType> engagementActionTypes =
+                AdminAnalyticsOverviewSupport.engagementActionTypesForQuery(actionType);
+
+        List<AnalyticsLog> viewLogs60 =
+                viewActionTypes.isEmpty()
+                        ? List.of()
+                        : analyticsLogRepository.findLogsForAdminFiltersSince(
+                                since60, eventId, boothId, actionType, memberId, visitor, actor, viewActionTypes);
+
+        List<AnalyticsLog> viewLogs30 = filterLogsSince(viewLogs60, since30);
+
+        Map<LocalDate, Long> viewSessionsByDay60 = sessionAggregator.countVisitorSessionsByDay(viewLogs60);
+        Map<LocalDate, Long> viewByDay30 = new HashMap<>();
+        for (int i = 29; i >= 0; i--) {
+            LocalDate day = today.minusDays(i);
+            viewByDay30.put(day, viewSessionsByDay60.getOrDefault(day, 0L));
+        }
 
         Map<LocalDate, Long> engagementByDay60 =
                 AdminAnalyticsOverviewSupport.toCountByDay(
@@ -133,18 +143,16 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 actor,
                                 AdminAnalyticsOverviewSupport.MEMBER_ACTION_NAMES));
 
-        Map<LocalDate, Long> viewByDay30 = new HashMap<>();
         Map<LocalDate, Long> engagementByDay30 = new HashMap<>();
         for (int i = 29; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
-            viewByDay30.put(day, viewByDay60.getOrDefault(day, 0L));
             engagementByDay30.put(day, engagementByDay60.getOrDefault(day, 0L));
         }
 
-        long view7 = AdminAnalyticsOverviewSupport.sumDailyRange(viewByDay60, today, 6, 0);
-        long viewPrev7 = AdminAnalyticsOverviewSupport.sumDailyRange(viewByDay60, today, 13, 7);
-        long view30 = AdminAnalyticsOverviewSupport.sumDailyRange(viewByDay60, today, 29, 0);
-        long viewPrev30 = AdminAnalyticsOverviewSupport.sumDailyRange(viewByDay60, today, 59, 30);
+        long view7 = sessionAggregator.sumDailyRange(viewSessionsByDay60, today, 6, 0);
+        long viewPrev7 = sessionAggregator.sumDailyRange(viewSessionsByDay60, today, 13, 7);
+        long view30 = sessionAggregator.sumDailyRange(viewSessionsByDay60, today, 29, 0);
+        long viewPrev30 = sessionAggregator.sumDailyRange(viewSessionsByDay60, today, 59, 30);
 
         long eng7 = AdminAnalyticsOverviewSupport.sumDailyRange(engagementByDay60, today, 6, 0);
         long engPrev7 = AdminAnalyticsOverviewSupport.sumDailyRange(engagementByDay60, today, 13, 7);
@@ -155,31 +163,24 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 analyticsLogRepository.countAllLogsForAdminFilters(
                         since30, eventId, boothId, actionTypeParam, memberId, visitor, actor);
 
-        long viewEvents30d =
-                analyticsLogRepository.countLogsForAdminFilters(
-                        since30,
-                        eventId,
-                        boothId,
-                        actionTypeParam,
-                        memberId,
-                        visitor,
-                        actor,
-                        AdminAnalyticsOverviewSupport.VIEW_ACTION_NAMES);
+        long viewEvents30d = sessionAggregator.countVisitorSessions(viewLogs30);
 
         long uniqueActors30d =
                 analyticsLogRepository.countDistinctActorsForAdminFilters(
                         since30, eventId, boothId, actionTypeParam, memberId, visitor, actor);
 
         long engagements30d =
-                analyticsLogRepository.countLogsForAdminFilters(
-                        since30,
-                        eventId,
-                        boothId,
-                        actionTypeParam,
-                        memberId,
-                        visitor,
-                        actor,
-                        AdminAnalyticsOverviewSupport.ENGAGEMENT_ACTION_NAMES);
+                engagementActionTypes.isEmpty()
+                        ? 0L
+                        : analyticsLogRepository.countLogsForAdminFilters(
+                                since30,
+                                eventId,
+                                boothId,
+                                actionTypeParam,
+                                memberId,
+                                visitor,
+                                actor,
+                                engagementActionTypes.stream().map(Enum::name).toList());
 
         long memberSignups7d =
                 analyticsLogRepository.countLogsForAdminFilters(
@@ -203,9 +204,9 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         actor,
                         List.of("MEMBER_LOGIN"));
 
-        long eventViews30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "EVENT_VIEW");
-        long boothViews30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "BOOTH_VIEW");
-        long boardViews30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "BOARD_VIEW");
+        long eventViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "EVENT_VIEW");
+        long boothViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "BOOTH_VIEW");
+        long boardViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "BOARD_VIEW");
         long boothLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "BOOTH_LIKE");
         long eventLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "EVENT_LIKE");
         long comments30d = countSingleAction(since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, "COMMENT");
@@ -222,64 +223,17 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         actor,
                         AdminAnalyticsOverviewSupport.BOOTH_OPERATION_ACTION_NAMES);
 
-        List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = new ArrayList<>();
-        for (AnalyticsLogRepository.AdminActionCountProjection row :
-                analyticsLogRepository.countByActionTypeForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, memberId, visitor, actor)) {
-            if (row.getActionType() == null) {
-                continue;
-            }
-            breakdown.add(
-                    AdminAnalyticsOverviewResponseDto.ActionBreakdownDto.builder()
-                            .actionType(row.getActionType())
-                            .label(AdminAnalyticsOverviewSupport.labelForAction(row.getActionType()))
-                            .count(row.getCnt() == null ? 0L : row.getCnt())
-                            .build());
-        }
+        List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = buildActionBreakdown(
+                since30, eventId, boothId, actionTypeParam, memberId, visitor, actor, viewLogs30);
 
         List<AdminAnalyticsOverviewResponseDto.EngagementMixDto> engagementMix =
-                buildEngagementMix(breakdown);
+                buildEngagementMix(breakdown, viewEvents30d);
 
-        List<AdminAnalyticsOverviewResponseDto.TopEventDto> topEvents = new ArrayList<>();
-        if (eventId == null) {
-            List<AnalyticsLogRepository.AdminTopEventProjection> topEventRows =
-                    analyticsLogRepository.findTopEventsByViewsForAdmin(
-                            since30,
-                            eventId,
-                            boothId,
-                            actionTypeParam,
-                            memberId,
-                            visitor,
-                            actor,
-                            AdminAnalyticsOverviewSupport.VIEW_ACTION_NAMES,
-                            TOP_LIMIT);
-            Map<Long, Event> eventMap = loadEvents(topEventRows);
-            for (AnalyticsLogRepository.AdminTopEventProjection row : topEventRows) {
-                if (row.getEventId() == null) {
-                    continue;
-                }
-                Event event = eventMap.get(row.getEventId());
-                topEvents.add(
-                        AdminAnalyticsOverviewResponseDto.TopEventDto.builder()
-                                .eventId(row.getEventId())
-                                .eventTitle(event != null ? event.getTitle() : null)
-                                .count(row.getCnt() == null ? 0L : row.getCnt())
-                                .build());
-            }
-        }
+        List<AdminAnalyticsOverviewResponseDto.TopEventDto> topEvents =
+                eventId == null ? buildTopEventsByViewSessions(viewLogs30, TOP_LIMIT) : List.of();
 
         List<AdminAnalyticsOverviewResponseDto.TopBoothDto> topBoothsByViews =
-                buildTopBooths(
-                        analyticsLogRepository.findTopBoothsForAdmin(
-                                since30,
-                                eventId,
-                                boothId,
-                                actionTypeParam,
-                                memberId,
-                                visitor,
-                                actor,
-                                AdminAnalyticsOverviewSupport.VIEW_ACTION_NAMES,
-                                TOP_LIMIT));
+                buildTopBoothsByViewSessions(viewLogs30, TOP_LIMIT);
 
         List<AdminAnalyticsOverviewResponseDto.TopBoothDto> topBoothsByEngagement =
                 buildTopBooths(
@@ -313,11 +267,11 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .engagementTrendChangePct7d(AdminAnalyticsOverviewSupport.percentChange(engPrev7, eng7))
                 .viewTrendChangePct30d(AdminAnalyticsOverviewSupport.percentChange(viewPrev30, view30))
                 .engagementTrendChangePct30d(AdminAnalyticsOverviewSupport.percentChange(engPrev30, eng30))
-                .dailyViewTrend(AdminAnalyticsOverviewSupport.buildDailyTrend(viewByDay30, 7))
-                .dailyViewTrend30(AdminAnalyticsOverviewSupport.buildDailyTrend(viewByDay30, 30))
+                .dailyViewTrend(sessionAggregator.buildDailyTrend(viewByDay30, 7))
+                .dailyViewTrend30(sessionAggregator.buildDailyTrend(viewByDay30, 30))
                 .weeklyViewTrend(
-                        AdminAnalyticsOverviewSupport.buildWeeklyTrend(
-                                AdminAnalyticsOverviewSupport.countByWeekStart(viewByDay60), 4))
+                        sessionAggregator.buildWeeklyTrend(
+                                sessionAggregator.sumDailySessionsIntoWeeks(viewSessionsByDay60), 4))
                 .dailyEngagementTrend(AdminAnalyticsOverviewSupport.buildDailyTrend(engagementByDay30, 7))
                 .dailyEngagementTrend30(AdminAnalyticsOverviewSupport.buildDailyTrend(engagementByDay30, 30))
                 .weeklyEngagementTrend(
@@ -345,9 +299,127 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 since, eventId, boothId, actionTypeParam, memberId, visitor, actor, List.of(actionName));
     }
 
+    private List<AnalyticsLog> filterLogsSince(List<AnalyticsLog> logs, LocalDateTime since) {
+        if (logs == null || logs.isEmpty()) {
+            return List.of();
+        }
+        return logs.stream()
+                .filter(log -> log.getCreatedAt() != null && !log.getCreatedAt().isBefore(since))
+                .toList();
+    }
+
+    private List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> buildActionBreakdown(
+            LocalDateTime since30,
+            Long eventId,
+            Long boothId,
+            String actionTypeParam,
+            Long memberId,
+            String visitor,
+            String actor,
+            List<AnalyticsLog> viewLogs30) {
+        List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = new ArrayList<>();
+        for (AnalyticsLogRepository.AdminActionCountProjection row :
+                analyticsLogRepository.countByActionTypeForAdminFilters(
+                        since30, eventId, boothId, actionTypeParam, memberId, visitor, actor)) {
+            if (row.getActionType() == null) {
+                continue;
+            }
+            String type = row.getActionType();
+            long count = row.getCnt() == null ? 0L : row.getCnt();
+            if (AdminAnalyticsOverviewSupport.VIEW_ACTION_NAMES.contains(type)) {
+                count = sessionAggregator.countSessionsForActionType(viewLogs30, type);
+            }
+            breakdown.add(
+                    AdminAnalyticsOverviewResponseDto.ActionBreakdownDto.builder()
+                            .actionType(type)
+                            .label(AdminAnalyticsOverviewSupport.labelForAction(type))
+                            .count(count)
+                            .build());
+        }
+        breakdown.sort(Comparator.comparingLong(AdminAnalyticsOverviewResponseDto.ActionBreakdownDto::getCount)
+                .reversed());
+        return breakdown;
+    }
+
+    private List<AdminAnalyticsOverviewResponseDto.TopEventDto> buildTopEventsByViewSessions(
+            List<AnalyticsLog> viewLogs30, int limit) {
+        if (viewLogs30 == null || viewLogs30.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<AnalyticsLog>> byEvent = new HashMap<>();
+        for (AnalyticsLog log : viewLogs30) {
+            if (log.getEventId() == null) {
+                continue;
+            }
+            byEvent.computeIfAbsent(log.getEventId(), k -> new ArrayList<>()).add(log);
+        }
+        List<Map.Entry<Long, Long>> ranked = new ArrayList<>();
+        for (Map.Entry<Long, List<AnalyticsLog>> entry : byEvent.entrySet()) {
+            ranked.add(Map.entry(entry.getKey(), sessionAggregator.countVisitorSessions(entry.getValue())));
+        }
+        ranked.sort(Comparator.comparingLong(Map.Entry<Long, Long>::getValue).reversed());
+        Map<Long, Event> eventMap = loadEventsFromIds(
+                ranked.stream().limit(limit).map(Map.Entry::getKey).toList());
+        List<AdminAnalyticsOverviewResponseDto.TopEventDto> result = new ArrayList<>();
+        for (Map.Entry<Long, Long> entry : ranked.stream().limit(limit).toList()) {
+            Event event = eventMap.get(entry.getKey());
+            result.add(
+                    AdminAnalyticsOverviewResponseDto.TopEventDto.builder()
+                            .eventId(entry.getKey())
+                            .eventTitle(event != null ? event.getTitle() : null)
+                            .count(entry.getValue())
+                            .build());
+        }
+        return result;
+    }
+
+    private List<AdminAnalyticsOverviewResponseDto.TopBoothDto> buildTopBoothsByViewSessions(
+            List<AnalyticsLog> viewLogs30, int limit) {
+        if (viewLogs30 == null || viewLogs30.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<AnalyticsLog>> byBooth = new HashMap<>();
+        for (AnalyticsLog log : viewLogs30) {
+            if (log.getBoothId() == null) {
+                continue;
+            }
+            byBooth.computeIfAbsent(log.getBoothId(), k -> new ArrayList<>()).add(log);
+        }
+        List<Map.Entry<Long, Long>> ranked = new ArrayList<>();
+        for (Map.Entry<Long, List<AnalyticsLog>> entry : byBooth.entrySet()) {
+            ranked.add(Map.entry(entry.getKey(), sessionAggregator.countVisitorSessions(entry.getValue())));
+        }
+        ranked.sort(Comparator.comparingLong(Map.Entry<Long, Long>::getValue).reversed());
+        Set<Long> ids = ranked.stream().limit(limit).map(Map.Entry::getKey).collect(Collectors.toSet());
+        Map<Long, Booth> boothMap =
+                ids.isEmpty()
+                        ? Map.of()
+                        : boothRepository.findAllById(ids).stream()
+                                .collect(Collectors.toMap(Booth::getId, Function.identity()));
+        List<AdminAnalyticsOverviewResponseDto.TopBoothDto> result = new ArrayList<>();
+        for (Map.Entry<Long, Long> entry : ranked.stream().limit(limit).toList()) {
+            Booth booth = boothMap.get(entry.getKey());
+            result.add(
+                    AdminAnalyticsOverviewResponseDto.TopBoothDto.builder()
+                            .boothId(entry.getKey())
+                            .boothTitle(booth != null ? booth.getTitle() : null)
+                            .count(entry.getValue())
+                            .build());
+        }
+        return result;
+    }
+
+    private Map<Long, Event> loadEventsFromIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return eventRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Event::getId, Function.identity()));
+    }
+
     private List<AdminAnalyticsOverviewResponseDto.EngagementMixDto> buildEngagementMix(
-            List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown) {
-        long views = 0L;
+            List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown, long viewSessions30d) {
+        long views = viewSessions30d;
         long engagements = 0L;
         long boothOps = 0L;
         long members = 0L;
@@ -357,7 +429,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             String type = row.getActionType();
             long count = row.getCount();
             if (AdminAnalyticsOverviewSupport.VIEW_ACTION_NAMES.contains(type)) {
-                views += count;
+                continue;
             } else if (AdminAnalyticsOverviewSupport.ENGAGEMENT_ACTION_NAMES.contains(type)) {
                 engagements += count;
             } else if (AdminAnalyticsOverviewSupport.BOOTH_OPERATION_ACTION_NAMES.contains(type)) {
@@ -389,20 +461,6 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         .label(label)
                         .count(count)
                         .build());
-    }
-
-    private Map<Long, Event> loadEvents(List<AnalyticsLogRepository.AdminTopEventProjection> rows) {
-        Set<Long> ids = new HashSet<>();
-        for (AnalyticsLogRepository.AdminTopEventProjection row : rows) {
-            if (row.getEventId() != null) {
-                ids.add(row.getEventId());
-            }
-        }
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        return eventRepository.findAllById(ids).stream()
-                .collect(Collectors.toMap(Event::getId, Function.identity()));
     }
 
     private List<AdminAnalyticsOverviewResponseDto.TopBoothDto> buildTopBooths(

@@ -91,6 +91,29 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             Pageable pageable);
 
     @Query("""
+        select l
+        from AnalyticsLog l
+        where l.createdAt >= :since
+          and (:eventId is null or l.eventId = :eventId)
+          and (:boothId is null or l.boothId = :boothId)
+          and (:actionType is null or l.actionType = :actionType)
+          and (:memberId is null or l.memberId = :memberId)
+          and (:visitorUuid is null or l.visitorUuid = :visitorUuid)
+          and (:actorKey is null or l.actorKey = :actorKey)
+          and l.actionType in :actionTypes
+        order by l.createdAt asc, l.id asc
+        """)
+    List<AnalyticsLog> findLogsForAdminFiltersSince(
+            @Param("since") LocalDateTime since,
+            @Param("eventId") Long eventId,
+            @Param("boothId") Long boothId,
+            @Param("actionType") AnalyticsActionType actionType,
+            @Param("memberId") Long memberId,
+            @Param("visitorUuid") String visitorUuid,
+            @Param("actorKey") String actorKey,
+            @Param("actionTypes") Collection<AnalyticsActionType> actionTypes);
+
+    @Query("""
         select count(distinct l.actorKey)
         from AnalyticsLog l
         where l.eventId = :eventId

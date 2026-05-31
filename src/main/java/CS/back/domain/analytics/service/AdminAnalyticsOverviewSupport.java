@@ -38,6 +38,34 @@ class AdminAnalyticsOverviewSupport {
         return actionType == null ? null : actionType.name();
     }
 
+    /** 조회 세션 집계용 — 필터가 비조회면 빈 목록(조회 KPI 0). */
+    static List<AnalyticsActionType> viewActionTypesForQuery(AnalyticsActionType actionTypeFilter) {
+        if (actionTypeFilter == null) {
+            return List.of(
+                    AnalyticsActionType.EVENT_VIEW,
+                    AnalyticsActionType.BOOTH_VIEW,
+                    AnalyticsActionType.BOARD_VIEW);
+        }
+        if (VIEW_ACTION_NAMES.contains(actionTypeFilter.name())) {
+            return List.of(actionTypeFilter);
+        }
+        return List.of();
+    }
+
+    static List<AnalyticsActionType> engagementActionTypesForQuery(AnalyticsActionType actionTypeFilter) {
+        if (actionTypeFilter == null) {
+            return List.of(
+                    AnalyticsActionType.BOOTH_LIKE,
+                    AnalyticsActionType.EVENT_LIKE,
+                    AnalyticsActionType.COMMENT,
+                    AnalyticsActionType.EXTERNAL_LINK_CLICK);
+        }
+        if (ENGAGEMENT_ACTION_NAMES.contains(actionTypeFilter.name())) {
+            return List.of(actionTypeFilter);
+        }
+        return List.of();
+    }
+
     static Map<LocalDate, Long> toCountByDay(List<AnalyticsLogRepository.AdminDayCountProjection> rows) {
         Map<LocalDate, Long> map = new HashMap<>();
         if (rows == null) {
