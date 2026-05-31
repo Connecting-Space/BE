@@ -70,11 +70,11 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
 
         Map<Long, String> memberNames = loadMemberNames(logPage.getContent());
         Map<Long, String> eventTitles = loadEventTitles(logPage.getContent());
-        Map<Long, String> boothTitles = loadBoothTitles(logPage.getContent());
+        Map<Long, String> boothNames = loadBoothNames(logPage.getContent());
 
         return AdminAnalyticsLogPageResponseDto.builder()
                 .content(logPage.getContent().stream()
-                        .map(log -> toItemDto(log, memberNames, eventTitles, boothTitles))
+                        .map(log -> toItemDto(log, memberNames, eventTitles, boothNames))
                         .toList())
                 .page(logPage.getNumber())
                 .size(logPage.getSize())
@@ -368,7 +368,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             result.add(
                     AdminAnalyticsOverviewResponseDto.TopEventDto.builder()
                             .eventId(entry.getKey())
-                            .eventTitle(event != null ? event.getTitle() : null)
+                            .eventTitle(resolveEventTitle(event))
                             .count(entry.getValue())
                             .build());
         }
@@ -404,7 +404,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             result.add(
                     AdminAnalyticsOverviewResponseDto.TopBoothDto.builder()
                             .boothId(entry.getKey())
-                            .boothTitle(booth != null ? booth.getTitle() : null)
+                            .boothTitle(resolveBoothName(booth))
                             .count(entry.getValue())
                             .build());
         }
@@ -488,7 +488,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             result.add(
                     AdminAnalyticsOverviewResponseDto.TopBoothDto.builder()
                             .boothId(row.getBoothId())
-                            .boothTitle(booth != null ? booth.getTitle() : null)
+                            .boothTitle(resolveBoothName(booth))
                             .count(row.getCnt() == null ? 0L : row.getCnt())
                             .build());
         }
@@ -520,10 +520,10 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             return Map.of();
         }
         return eventRepository.findAllById(ids).stream()
-                .collect(Collectors.toMap(Event::getId, Event::getTitle, (a, b) -> a));
+                .collect(Collectors.toMap(Event::getId, this::resolveEventTitle, (a, b) -> a));
     }
 
-    private Map<Long, String> loadBoothTitles(List<AnalyticsLog> logs) {
+    private Map<Long, String> loadBoothNames(List<AnalyticsLog> logs) {
         Set<Long> ids = new HashSet<>();
         for (AnalyticsLog log : logs) {
             if (log.getBoothId() != null) {
@@ -534,14 +534,30 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             return Map.of();
         }
         return boothRepository.findAllById(ids).stream()
-                .collect(Collectors.toMap(Booth::getId, Booth::getTitle, (a, b) -> a));
+                .collect(Collectors.toMap(Booth::getId, this::resolveBoothName, (a, b) -> a));
+    }
+
+    private String resolveEventTitle(Event event) {
+        if (event == null || event.getTitle() == null) {
+            return null;
+        }
+        String trimmed = event.getTitle().trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String resolveBoothName(Booth booth) {
+        if (booth == null || booth.getName() == null) {
+            return null;
+        }
+        String trimmed = booth.getName().trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private AdminAnalyticsLogItemDto toItemDto(
             AnalyticsLog log,
             Map<Long, String> memberNames,
             Map<Long, String> eventTitles,
-            Map<Long, String> boothTitles) {
+            Map<Long, String> boothNames) {
         Long memberId = log.getMemberId();
         Long eventId = log.getEventId();
         Long boothId = log.getBoothId();
@@ -550,7 +566,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .eventId(eventId)
                 .eventTitle(eventId == null ? null : eventTitles.get(eventId))
                 .boothId(boothId)
-                .boothTitle(boothId == null ? null : boothTitles.get(boothId))
+                .boothName(boothId == null ? null : boothNames.get(boothId))
                 .actionType(log.getActionType())
                 .memberId(memberId)
                 .memberName(memberId == null ? null : memberNames.get(memberId))
