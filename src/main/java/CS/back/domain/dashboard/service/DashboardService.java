@@ -15,6 +15,9 @@ public interface DashboardService {
      */
     long countCooldownAppliedEventViews(Long eventId);
 
+    /** 이벤트 ID별 EVENT/BOOTH/BOARD 조회 세션 수 일괄 집계(쿼리 1회) */
+    Map<Long, Long> countCooldownAppliedEventViewsByEventIds(Collection<Long> eventIds);
+
     /** 부스 운영자 대시보드 「총 방문자 수」와 동일 기준 — BOOTH_VIEW actor 세션 기반(30min) */
     long countCooldownAppliedBoothViews(Long boothId);
 

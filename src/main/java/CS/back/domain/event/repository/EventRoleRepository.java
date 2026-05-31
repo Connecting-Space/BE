@@ -52,4 +52,16 @@ public interface EventRoleRepository extends JpaRepository<EventRole, EventRoleI
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from EventRole er where er.event.id = :eventId")
     void deleteByEvent_Id(@Param("eventId") Long eventId);
+
+    @Query("""
+        select case when count(er) > 0 then true else false end
+        from EventRole er
+        where er.event.id = :eventId
+          and er.member.id = :memberId
+          and er.role = :role
+        """)
+    boolean existsByEventIdAndMemberIdAndRole(
+            @Param("eventId") Long eventId,
+            @Param("memberId") Long memberId,
+            @Param("role") EventRoleType role);
 }

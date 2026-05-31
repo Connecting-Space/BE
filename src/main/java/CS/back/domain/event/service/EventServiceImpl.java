@@ -13,7 +13,6 @@ import CS.back.domain.event.entity.EventRoleId;
 import CS.back.domain.event.entity.EventRoleType;
 import java.time.LocalDateTime;
 import CS.back.domain.event.mapper.EventMapper;
-import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
@@ -64,8 +63,8 @@ public class EventServiceImpl implements EventService {
     private final S3UploadUtil s3UploadUtil;
     private final ObjectMapper objectMapper;
     private final S3AsyncService s3AsyncService;
-    private final DashboardService dashboardService;
     private final BoothCooldownViewSyncService boothCooldownViewSyncService;
+    private final EventCooldownViewSyncService eventCooldownViewSyncService;
 
     @Override
     @Transactional
@@ -245,7 +244,7 @@ public class EventServiceImpl implements EventService {
 
     private EventResponseDto toResponseDtoWithCooldownViews(Event event) {
         EventResponseDto dto = EventMapper.toResponseDto(event);
-        dto.setCooldownViewCount(dashboardService.countCooldownAppliedEventViews(event.getId()));
+        eventCooldownViewSyncService.enrichEventResponseDto(dto, event.getCooldownViewCount());
         dto.setTotalBooths(collectLinkedBoothIds(event).size());
         return dto;
     }

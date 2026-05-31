@@ -7,8 +7,8 @@ import CS.back.domain.analytics.service.AnalyticsClientContext;
 import CS.back.domain.analytics.service.AnalyticsLogService;
 import CS.back.domain.analytics.service.AnalyticsTrackBufferService;
 import CS.back.domain.booth.service.BoothService;
-import CS.back.domain.event.dto.EventResponseDto;
-import CS.back.domain.event.service.EventService;
+import CS.back.domain.event.entity.EventRoleType;
+import CS.back.domain.event.repository.EventRoleRepository;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ApiResponse;
 import CS.back.global.response.ErrorCode;
@@ -30,7 +30,7 @@ public class AnalyticsController {
 
     private final AnalyticsLogService analyticsLogService;
     private final AnalyticsTrackBufferService analyticsTrackBufferService;
-    private final EventService eventService;
+    private final EventRoleRepository eventRoleRepository;
     private final BoothService boothService;
 
     @PostMapping("/events/{eventId}/track")
@@ -40,11 +40,10 @@ public class AnalyticsController {
             @RequestBody AnalyticsTrackRequestDto requestDto,
             HttpServletRequest request) {
         if (memberId != null && requestDto.getActionType() != null) {
-            if (requestDto.getActionType() == AnalyticsActionType.EVENT_VIEW) {
-                EventResponseDto ev = eventService.getEvent(eventId);
-                if (ev.getHostId() != null && ev.getHostId().equals(memberId)) {
-                    return ApiResponse.toResponseEntity(SuccessCode.OK, null);
-                }
+            if (requestDto.getActionType() == AnalyticsActionType.EVENT_VIEW
+                    && eventRoleRepository.existsByEventIdAndMemberIdAndRole(
+                            eventId, memberId, EventRoleType.ORGANIZER)) {
+                return ApiResponse.toResponseEntity(SuccessCode.OK, null);
             }
             if ((requestDto.getActionType() == AnalyticsActionType.BOOTH_VIEW
                             || requestDto.getActionType() == AnalyticsActionType.EXTERNAL_LINK_CLICK)

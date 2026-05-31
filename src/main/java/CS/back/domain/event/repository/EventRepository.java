@@ -1,10 +1,12 @@
 package CS.back.domain.event.repository;
 
+import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.member.entity.Member;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -63,4 +65,36 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "DELETE FROM event_booth WHERE event_id = :eventId", nativeQuery = true)
     void deleteEventBoothJoinRowsByEventId(@Param("eventId") Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Event e
+        set e.cooldownViewCount = coalesce(e.cooldownViewCount, 0) + 1
+        where e.id = :eventId
+    """)
+    int incrementCooldownViewCount(@Param("eventId") Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Event e
+        set e.cooldownViewCount = :count
+        where e.id = :eventId
+    """)
+    int setCooldownViewCount(@Param("eventId") Long eventId, @Param("count") Long count);
+
+    @Query("""
+        select e.id
+        from Event e
+        where coalesce(e.cooldownViewCount, 0) = 0
+          and exists (
+              select 1
+              from AnalyticsLog l
+              where l.eventId = e.id
+                and l.actionType in :actionTypes
+          )
+        order by e.id asc
+        """)
+    List<Long> findEventIdsNeedingCooldownViewSync(
+            @Param("actionTypes") java.util.Collection<AnalyticsActionType> actionTypes,
+            Pageable pageable);
 }

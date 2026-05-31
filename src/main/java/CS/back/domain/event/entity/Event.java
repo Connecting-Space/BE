@@ -115,6 +115,11 @@ public class Event extends BaseEntity {
     @Column(name = "visitorsCount")
     private Integer visitorsCount = 0;
 
+    /** analytics 세션 집계 기준 조회수 — GET은 읽기 전용, {@link CS.back.domain.event.service.EventCooldownViewSyncScheduler}가 동기화 */
+    @Builder.Default
+    @Column(name = "cooldown_view_count")
+    private Long cooldownViewCount = 0L;
+
     @Builder.Default
     @Column(name = "commentsCount")
     private Integer commentsCount = 0;

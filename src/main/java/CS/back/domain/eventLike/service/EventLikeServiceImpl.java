@@ -2,12 +2,12 @@ package CS.back.domain.eventLike.service;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
-import CS.back.domain.dashboard.service.DashboardService;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventRole;
 import CS.back.domain.event.entity.EventRoleType;
 import CS.back.domain.event.mapper.EventMapper;
+import CS.back.domain.event.service.EventCooldownViewSyncService;
 import CS.back.domain.event.service.EventService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.repository.EventRoleRepository;
@@ -39,7 +39,7 @@ public class EventLikeServiceImpl implements EventLikeService {
     private final EventRoleRepository eventRoleRepository;
     private final MemberRepository memberRepository;
     private final AnalyticsLogService analyticsLogService;
-    private final DashboardService dashboardService;
+    private final EventCooldownViewSyncService eventCooldownViewSyncService;
     private final EventService eventService;
     private final HttpServletRequest request;
 
@@ -133,17 +133,30 @@ public class EventLikeServiceImpl implements EventLikeService {
         Page<EventLike> likes = eventLikeRepository.findAllByMemberId(memberId, pageable);
         Map<Long, EventRole> organizersByEventId = loadOrganizersByEventId(likes.getContent());
 
-        return likes.map(like -> {
-            Event event = like.getEvent();
-            EventResponseDto dto = EventMapper.toResponseDto(event);
-            dto.setCooldownViewCount(dashboardService.countCooldownAppliedEventViews(event.getId()));
-            dto.setTotalBooths(eventService.countLinkedBoothsForEvent(event.getId()));
-            EventRole organizer = organizersByEventId.get(event.getId());
-            if (organizer != null) {
-                EventMapper.applyOrganizerHost(dto, organizer.getMember());
-            }
-            return dto;
-        });
+        List<EventResponseDto> dtos = likes.getContent().stream()
+                .map(like -> {
+                    Event event = like.getEvent();
+                    EventResponseDto dto = EventMapper.toResponseDto(event);
+                    dto.setTotalBooths(eventService.countLinkedBoothsForEvent(event.getId()));
+                    EventRole organizer = organizersByEventId.get(event.getId());
+                    if (organizer != null) {
+                        EventMapper.applyOrganizerHost(dto, organizer.getMember());
+                    }
+                    return dto;
+                })
+                .toList();
+
+        Map<Long, Long> storedCounts = likes.getContent().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        like -> like.getEvent().getId(),
+                        like -> like.getEvent().getCooldownViewCount() != null
+                                ? like.getEvent().getCooldownViewCount()
+                                : 0L,
+                        (a, b) -> a));
+        eventCooldownViewSyncService.enrichEventResponseDtos(dtos, storedCounts);
+
+        return new org.springframework.data.domain.PageImpl<>(
+                dtos, pageable, likes.getTotalElements());
     }
 
     private Map<Long, EventRole> loadOrganizersByEventId(List<EventLike> likes) {

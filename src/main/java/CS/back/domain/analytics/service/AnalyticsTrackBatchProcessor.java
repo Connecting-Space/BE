@@ -7,6 +7,7 @@ import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothSessionViewService;
+import CS.back.domain.event.service.EventSessionViewService;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ public class AnalyticsTrackBatchProcessor {
     private final AnalyticsLogRepository analyticsLogRepository;
     private final BoothRepository boothRepository;
     private final BoothSessionViewService boothSessionViewService;
+    private final EventSessionViewService eventSessionViewService;
 
     @Transactional
     public void processBatch(List<AnalyticsTrackCommand> commands) {
@@ -34,11 +36,13 @@ public class AnalyticsTrackBatchProcessor {
 
         List<AnalyticsLog> saved = analyticsLogRepository.saveAll(logs);
         for (AnalyticsLog log : saved) {
-            if (log.getActionType() != AnalyticsActionType.BOOTH_VIEW || log.getBoothId() == null) {
-                continue;
+            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW && log.getBoothId() != null) {
+                boothRepository.increaseVisitorsCount(log.getBoothId());
+                boothSessionViewService.recordBoothViewIfNewSession(log);
             }
-            boothRepository.increaseVisitorsCount(log.getBoothId());
-            boothSessionViewService.recordBoothViewIfNewSession(log);
+            if (log.getEventId() != null) {
+                eventSessionViewService.recordEventViewIfNewSession(log);
+            }
         }
     }
 

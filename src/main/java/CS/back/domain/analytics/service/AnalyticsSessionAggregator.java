@@ -263,4 +263,29 @@ public class AnalyticsSessionAggregator {
         }
         return result;
     }
+
+    /** 이벤트 ID별 EVENT/BOOTH/BOARD 조회 세션 수 */
+    public Map<Long, Long> countVisitorSessionsByEventId(
+            List<AnalyticsLog> logs, Collection<Long> eventIds) {
+        Map<Long, List<AnalyticsLog>> byEvent = new HashMap<>();
+        if (logs != null) {
+            for (AnalyticsLog log : logs) {
+                if (log.getEventId() == null) {
+                    continue;
+                }
+                byEvent.computeIfAbsent(log.getEventId(), k -> new ArrayList<>()).add(log);
+            }
+        }
+        Map<Long, Long> result = new HashMap<>();
+        if (eventIds == null) {
+            return result;
+        }
+        for (Long eventId : eventIds) {
+            if (eventId == null) {
+                continue;
+            }
+            result.put(eventId, countVisitorSessions(byEvent.getOrDefault(eventId, List.of())));
+        }
+        return result;
+    }
 }

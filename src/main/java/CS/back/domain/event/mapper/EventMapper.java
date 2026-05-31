@@ -90,6 +90,8 @@ public class EventMapper {
         dto.setLikesCount(event.getLikesCount());
         dto.setSharesCount(event.getSharesCount());
         dto.setVisitorsCount(event.getVisitorsCount());
+        dto.setCooldownViewCount(
+                event.getCooldownViewCount() != null ? event.getCooldownViewCount() : 0L);
         dto.setCommentsCount(event.getCommentsCount());
         dto.setTitleImage(event.getTitleImage());
         dto.setImageUrls(event.getImageUrls());

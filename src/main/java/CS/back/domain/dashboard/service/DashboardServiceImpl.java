@@ -78,6 +78,22 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    public Map<Long, Long> countCooldownAppliedEventViewsByEventIds(Collection<Long> eventIds) {
+        if (eventIds == null || eventIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids =
+                eventIds.stream().filter(id -> id != null).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        List<AnalyticsLog> logs =
+                analyticsLogRepository.findViewLogsByEventIdsAndActionTypesOrderByCreatedAt(
+                        ids, VIEW_ACTIONS_WITH_NOTICE);
+        return sessionAggregator.countVisitorSessionsByEventId(logs, ids);
+    }
+
+    @Override
     public long countCooldownAppliedBoothViews(Long boothId) {
         if (!boothRepository.existsById(boothId)) {
             return 0L;
