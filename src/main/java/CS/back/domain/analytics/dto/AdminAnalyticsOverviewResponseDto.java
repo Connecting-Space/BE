@@ -43,6 +43,16 @@ public class AdminAnalyticsOverviewResponseDto {
     private List<TopEventDto> topEventsByViews;
     private List<TopBoothDto> topBoothsByViews;
     private List<TopBoothDto> topBoothsByEngagement;
+    private List<DeviceMixDto> deviceTypeMix;
+    private List<DashboardTrendPointDto> hourlyVisitorTrend;
+
+    @Getter
+    @Builder
+    public static class DeviceMixDto {
+        private String key;
+        private String label;
+        private long count;
+    }
 
     @Getter
     @Builder

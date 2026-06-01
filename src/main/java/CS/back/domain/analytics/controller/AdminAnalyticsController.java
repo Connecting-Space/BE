@@ -36,11 +36,12 @@ public class AdminAnalyticsController {
             @RequestParam(required = false) String memberEmail,
             @RequestParam(required = false) String visitorUuid,
             @RequestParam(required = false) String actorKey,
+            @RequestParam(required = false) String clientIp,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         adminAnalyticsAccessLogService.logAccess(
                 memberId,
-                "eventId=%s, boothId=%s, actionType=%s, memberFilterId=%s, memberName=%s, memberEmail=%s, visitorUuid=%s, actorKey=%s, page=%d, size=%d"
+                "eventId=%s, boothId=%s, actionType=%s, memberFilterId=%s, memberName=%s, memberEmail=%s, visitorUuid=%s, actorKey=%s, clientIp=%s, page=%d, size=%d"
                         .formatted(
                                 eventId,
                                 boothId,
@@ -50,6 +51,7 @@ public class AdminAnalyticsController {
                                 memberEmail,
                                 visitorUuid,
                                 actorKey,
+                                clientIp,
                                 page,
                                 size));
         AdminAnalyticsLogPageResponseDto response =
@@ -62,6 +64,7 @@ public class AdminAnalyticsController {
                         memberEmail,
                         visitorUuid,
                         actorKey,
+                        clientIp,
                         page,
                         size);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
@@ -78,11 +81,12 @@ public class AdminAnalyticsController {
             @RequestParam(required = false) String memberName,
             @RequestParam(required = false) String memberEmail,
             @RequestParam(required = false) String visitorUuid,
-            @RequestParam(required = false) String actorKey) {
+            @RequestParam(required = false) String actorKey,
+            @RequestParam(required = false) String clientIp) {
         adminAnalyticsAccessLogService.logAccess(
                 memberId,
-                "overview eventId=%s, boothId=%s, actionType=%s, memberFilterId=%s, memberName=%s, memberEmail=%s"
-                        .formatted(eventId, boothId, actionType, memberFilterId, memberName, memberEmail));
+                "overview eventId=%s, boothId=%s, actionType=%s, memberFilterId=%s, memberName=%s, memberEmail=%s, clientIp=%s"
+                        .formatted(eventId, boothId, actionType, memberFilterId, memberName, memberEmail, clientIp));
         AdminAnalyticsOverviewResponseDto response =
                 adminAnalyticsService.getOverview(
                         eventId,
@@ -92,7 +96,8 @@ public class AdminAnalyticsController {
                         memberName,
                         memberEmail,
                         visitorUuid,
-                        actorKey);
+                        actorKey,
+                        clientIp);
         return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 }

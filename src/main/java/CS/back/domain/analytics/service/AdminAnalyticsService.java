@@ -14,6 +14,7 @@ public interface AdminAnalyticsService {
             String memberEmail,
             String visitorUuid,
             String actorKey,
+            String clientIp,
             int page,
             int size);
 
@@ -25,5 +26,6 @@ public interface AdminAnalyticsService {
             String memberName,
             String memberEmail,
             String visitorUuid,
-            String actorKey);
+            String actorKey,
+            String clientIp);
 }

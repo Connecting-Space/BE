@@ -152,6 +152,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
           and (:applyMemberIds = false or l.memberId in :memberIds)
           and (:visitorUuid is null or l.visitorUuid = :visitorUuid)
           and (:actorKey is null or l.actorKey = :actorKey)
+          and (:clientIp is null or lower(l.clientIp) like lower(concat('%', :clientIp, '%')))
     """)
     Page<AnalyticsLog> findAllWithFilters(
             @Param("eventId") Long eventId,
@@ -161,6 +162,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp,
             Pageable pageable);
 
     @Query("""
@@ -173,6 +175,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
           and (:applyMemberIds = false or l.memberId in :memberIds)
           and (:visitorUuid is null or l.visitorUuid = :visitorUuid)
           and (:actorKey is null or l.actorKey = :actorKey)
+          and (:clientIp is null or lower(l.clientIp) like lower(concat('%', :clientIp, '%')))
           and l.actionType in :actionTypes
         order by l.createdAt asc, l.id asc
         """)
@@ -185,6 +188,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp,
             @Param("actionTypes") Collection<AnalyticsActionType> actionTypes);
 
     @Query("""
@@ -344,6 +348,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
               AND l.action_type IN (:actionTypes)
             GROUP BY DATE(l.created_at)
             ORDER BY day
@@ -358,6 +363,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp,
             @Param("actionTypes") Collection<String> actionTypes);
 
     @Query(
@@ -372,6 +378,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
             GROUP BY l.action_type
             ORDER BY cnt DESC
             """,
@@ -384,7 +391,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("applyMemberIds") boolean applyMemberIds,
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
-            @Param("actorKey") String actorKey);
+            @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp);
 
     @Query(
             value =
@@ -398,6 +406,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
             """,
             nativeQuery = true)
     long countAllLogsForAdminFilters(
@@ -408,7 +417,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("applyMemberIds") boolean applyMemberIds,
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
-            @Param("actorKey") String actorKey);
+            @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp);
 
     @Query(
             value =
@@ -422,6 +432,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
               AND l.action_type IN (:actionTypes)
             """,
             nativeQuery = true)
@@ -434,6 +445,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp,
             @Param("actionTypes") Collection<String> actionTypes);
 
     @Query(
@@ -448,6 +460,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
             """,
             nativeQuery = true)
     long countDistinctActorsForAdminFilters(
@@ -458,7 +471,8 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("applyMemberIds") boolean applyMemberIds,
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
-            @Param("actorKey") String actorKey);
+            @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp);
 
     @Query(
             value =
@@ -473,6 +487,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
               AND l.action_type IN (:actionTypes)
             GROUP BY l.event_id
             ORDER BY cnt DESC
@@ -488,6 +503,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp,
             @Param("actionTypes") Collection<String> actionTypes,
             @Param("limit") int limit);
 
@@ -504,6 +520,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:applyMemberIds = false OR l.member_id IN (:memberIds))
               AND (:visitorUuid IS NULL OR l.visitor_uuid = :visitorUuid)
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
+              AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
               AND l.action_type IN (:actionTypes)
             GROUP BY l.booth_id
             ORDER BY cnt DESC
@@ -519,6 +536,7 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("memberIds") Collection<Long> memberIds,
             @Param("visitorUuid") String visitorUuid,
             @Param("actorKey") String actorKey,
+            @Param("clientIp") String clientIp,
             @Param("actionTypes") Collection<String> actionTypes,
             @Param("limit") int limit);
 }

@@ -4,7 +4,9 @@ import CS.back.domain.analytics.dto.AdminAnalyticsLogItemDto;
 import CS.back.domain.analytics.dto.AdminAnalyticsLogPageResponseDto;
 import CS.back.domain.analytics.dto.AdminAnalyticsOverviewResponseDto;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
+import CS.back.domain.analytics.entity.AnalyticsDeviceType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
+import CS.back.domain.dashboard.dto.DashboardTrendPointDto;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.repository.BoothRepository;
@@ -15,6 +17,7 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -55,6 +58,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             String memberEmail,
             String visitorUuid,
             String actorKey,
+            String clientIp,
             int page,
             int size) {
         AdminAnalyticsMemberFilter memberFilter =
@@ -72,6 +76,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         memberFilter.memberIds(),
                         normalize(visitorUuid),
                         normalize(actorKey),
+                        normalize(clientIp),
                         pageable);
 
         Map<Long, String> memberNames = loadMemberNames(logPage.getContent());
@@ -99,7 +104,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             String memberName,
             String memberEmail,
             String visitorUuid,
-            String actorKey) {
+            String actorKey,
+            String clientIp) {
         AdminAnalyticsMemberFilter memberFilter =
                 memberFilterResolver.resolve(memberFilterId, memberName, memberEmail);
         boolean applyMemberIds = memberFilter.applyMemberIds();
@@ -107,6 +113,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         String actionTypeParam = AdminAnalyticsOverviewSupport.actionTypeParam(actionType);
         String visitor = normalize(visitorUuid);
         String actor = normalize(actorKey);
+        String ip = normalize(clientIp);
 
         LocalDate today = LocalDate.now();
         LocalDateTime since60 = AdminAnalyticsOverviewSupport.sinceDays(60);
@@ -122,7 +129,16 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 viewActionTypes.isEmpty()
                         ? List.of()
                         : analyticsLogRepository.findLogsForAdminFiltersSince(
-                                since60, eventId, boothId, actionType, applyMemberIds, memberIds, visitor, actor, viewActionTypes);
+                                since60,
+                                eventId,
+                                boothId,
+                                actionType,
+                                applyMemberIds,
+                                memberIds,
+                                visitor,
+                                actor,
+                                ip,
+                                viewActionTypes);
 
         List<AnalyticsLog> viewLogs30 = filterLogsSince(viewLogs60, since30);
 
@@ -144,6 +160,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 memberIds,
                                 visitor,
                                 actor,
+                                ip,
                                 AdminAnalyticsOverviewSupport.ENGAGEMENT_ACTION_NAMES));
 
         Map<LocalDate, Long> memberByDay7 =
@@ -157,6 +174,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 memberIds,
                                 visitor,
                                 actor,
+                                ip,
                                 AdminAnalyticsOverviewSupport.MEMBER_ACTION_NAMES));
 
         Map<LocalDate, Long> engagementByDay30 = new HashMap<>();
@@ -177,13 +195,13 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
 
         long totalLogs30d =
                 analyticsLogRepository.countAllLogsForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor);
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip);
 
         long viewEvents30d = sessionAggregator.countVisitorSessions(viewLogs30);
 
         long uniqueActors30d =
                 analyticsLogRepository.countDistinctActorsForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor);
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip);
 
         long engagements30d =
                 engagementActionTypes.isEmpty()
@@ -197,6 +215,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 memberIds,
                                 visitor,
                                 actor,
+                                ip,
                                 engagementActionTypes.stream().map(Enum::name).toList());
 
         long memberSignups7d =
@@ -209,6 +228,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         memberIds,
                         visitor,
                         actor,
+                        ip,
                         List.of("MEMBER_SIGNUP"));
 
         long memberLogins7d =
@@ -221,16 +241,21 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         memberIds,
                         visitor,
                         actor,
+                        ip,
                         List.of("MEMBER_LOGIN"));
 
         long eventViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "EVENT_VIEW");
         long boothViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "BOOTH_VIEW");
         long boardViews30d = sessionAggregator.countSessionsForActionType(viewLogs30, "BOARD_VIEW");
-        long boothLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "BOOTH_LIKE");
-        long eventLikes30d = countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "EVENT_LIKE");
-        long comments30d = countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "COMMENT");
+        long boothLikes30d =
+                countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip, "BOOTH_LIKE");
+        long eventLikes30d =
+                countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip, "EVENT_LIKE");
+        long comments30d =
+                countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip, "COMMENT");
         long externalLinkClicks30d =
-                countSingleAction(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, "EXTERNAL_LINK_CLICK");
+                countSingleAction(
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip, "EXTERNAL_LINK_CLICK");
         long boothOperations30d =
                 analyticsLogRepository.countLogsForAdminFilters(
                         since30,
@@ -241,10 +266,14 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                         memberIds,
                         visitor,
                         actor,
+                        ip,
                         AdminAnalyticsOverviewSupport.BOOTH_OPERATION_ACTION_NAMES);
 
-        List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = buildActionBreakdown(
-                since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, viewLogs30);
+        List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown =
+                buildActionBreakdown(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip, viewLogs30);
+
+        List<AdminAnalyticsOverviewResponseDto.DeviceMixDto> deviceTypeMix = buildDeviceTypeMix(viewLogs30);
+        List<DashboardTrendPointDto> hourlyVisitorTrend = buildHourlyVisitorTrend(viewLogs30);
 
         List<AdminAnalyticsOverviewResponseDto.EngagementMixDto> engagementMix =
                 buildEngagementMix(breakdown, viewEvents30d);
@@ -266,6 +295,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 memberIds,
                                 visitor,
                                 actor,
+                                ip,
                                 AdminAnalyticsOverviewSupport.ENGAGEMENT_ACTION_NAMES,
                                 TOP_LIMIT));
 
@@ -304,6 +334,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .topEventsByViews(topEvents)
                 .topBoothsByViews(topBoothsByViews)
                 .topBoothsByEngagement(topBoothsByEngagement)
+                .deviceTypeMix(deviceTypeMix)
+                .hourlyVisitorTrend(hourlyVisitorTrend)
                 .build();
     }
 
@@ -316,9 +348,19 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             List<Long> memberIds,
             String visitor,
             String actor,
+            String clientIp,
             String actionName) {
         return analyticsLogRepository.countLogsForAdminFilters(
-                since, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, List.of(actionName));
+                since,
+                eventId,
+                boothId,
+                actionTypeParam,
+                applyMemberIds,
+                memberIds,
+                visitor,
+                actor,
+                clientIp,
+                List.of(actionName));
     }
 
     private List<AnalyticsLog> filterLogsSince(List<AnalyticsLog> logs, LocalDateTime since) {
@@ -339,11 +381,12 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             List<Long> memberIds,
             String visitor,
             String actor,
+            String clientIp,
             List<AnalyticsLog> viewLogs30) {
         List<AdminAnalyticsOverviewResponseDto.ActionBreakdownDto> breakdown = new ArrayList<>();
         for (AnalyticsLogRepository.AdminActionCountProjection row :
                 analyticsLogRepository.countByActionTypeForAdminFilters(
-                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor)) {
+                        since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, clientIp)) {
             if (row.getActionType() == null) {
                 continue;
             }
@@ -598,6 +641,69 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .deviceType(log.getDeviceType() != null ? log.getDeviceType().name() : null)
                 .createdAt(ApiDateTimeFormat.format(log.getCreatedAt()))
                 .build();
+    }
+
+    private List<AdminAnalyticsOverviewResponseDto.DeviceMixDto> buildDeviceTypeMix(List<AnalyticsLog> viewLogs30) {
+        if (viewLogs30 == null || viewLogs30.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<AnalyticsLog>> byBucket = new HashMap<>();
+        for (AnalyticsLog log : viewLogs30) {
+            String bucket = deviceBucket(log.getDeviceType());
+            byBucket.computeIfAbsent(bucket, k -> new ArrayList<>()).add(log);
+        }
+        List<AdminAnalyticsOverviewResponseDto.DeviceMixDto> result = new ArrayList<>();
+        for (String bucket : List.of("DESKTOP", "MOBILE", "OTHER")) {
+            List<AnalyticsLog> logs = byBucket.get(bucket);
+            if (logs == null || logs.isEmpty()) {
+                continue;
+            }
+            result.add(
+                    AdminAnalyticsOverviewResponseDto.DeviceMixDto.builder()
+                            .key(bucket)
+                            .label(deviceBucketLabel(bucket))
+                            .count(sessionAggregator.countVisitorSessions(logs))
+                            .build());
+        }
+        return result;
+    }
+
+    private List<DashboardTrendPointDto> buildHourlyVisitorTrend(List<AnalyticsLog> viewLogs30) {
+        ZoneId kst = ZoneId.of("Asia/Seoul");
+        List<DashboardTrendPointDto> points = new ArrayList<>(24);
+        for (int hour = 0; hour < 24; hour++) {
+            int h = hour;
+            List<AnalyticsLog> hourLogs = viewLogs30 == null
+                    ? List.of()
+                    : viewLogs30.stream()
+                            .filter(log -> log.getCreatedAt() != null
+                                    && log.getCreatedAt().atZone(kst).getHour() == h)
+                            .toList();
+            long sessions = hourLogs.isEmpty() ? 0L : sessionAggregator.countVisitorSessions(hourLogs);
+            points.add(DashboardTrendPointDto.builder()
+                    .label(String.format("%02d시", hour))
+                    .value(sessions)
+                    .build());
+        }
+        return points;
+    }
+
+    private static String deviceBucket(AnalyticsDeviceType deviceType) {
+        if (deviceType == AnalyticsDeviceType.DESKTOP) {
+            return "DESKTOP";
+        }
+        if (deviceType == AnalyticsDeviceType.MOBILE || deviceType == AnalyticsDeviceType.TABLET) {
+            return "MOBILE";
+        }
+        return "OTHER";
+    }
+
+    private static String deviceBucketLabel(String bucket) {
+        return switch (bucket) {
+            case "DESKTOP" -> "웹(PC)";
+            case "MOBILE" -> "모바일·태블릿";
+            default -> "미상";
+        };
     }
 
     private String normalize(String value) {
