@@ -1,5 +1,6 @@
 package CS.back.domain.analytics.service;
 
+import CS.back.domain.analytics.dto.AdminAnalyticsHourlyTrendResponseDto;
 import CS.back.domain.analytics.dto.AdminAnalyticsLogItemDto;
 import CS.back.domain.analytics.dto.AdminAnalyticsLogPageResponseDto;
 import CS.back.domain.analytics.dto.AdminAnalyticsOverviewResponseDto;
@@ -17,6 +18,7 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -273,7 +275,6 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 buildActionBreakdown(since30, eventId, boothId, actionTypeParam, applyMemberIds, memberIds, visitor, actor, ip, viewLogs30);
 
         List<AdminAnalyticsOverviewResponseDto.DeviceMixDto> deviceTypeMix = buildDeviceTypeMix(viewLogs30);
-        List<DashboardTrendPointDto> hourlyVisitorTrend = buildHourlyVisitorTrend(viewLogs30);
 
         List<AdminAnalyticsOverviewResponseDto.EngagementMixDto> engagementMix =
                 buildEngagementMix(breakdown, viewEvents30d);
@@ -335,8 +336,90 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                 .topBoothsByViews(topBoothsByViews)
                 .topBoothsByEngagement(topBoothsByEngagement)
                 .deviceTypeMix(deviceTypeMix)
-                .hourlyVisitorTrend(hourlyVisitorTrend)
                 .build();
+    }
+
+    @Override
+    public AdminAnalyticsHourlyTrendResponseDto getHourlyTrendForDate(
+            Long eventId,
+            Long boothId,
+            AnalyticsActionType actionType,
+            Long memberFilterId,
+            String memberName,
+            String memberEmail,
+            String visitorUuid,
+            String actorKey,
+            String clientIp,
+            LocalDate date) {
+        LocalDate targetDate = date != null ? date : LocalDate.now();
+        AdminAnalyticsMemberFilter memberFilter =
+                memberFilterResolver.resolve(memberFilterId, memberName, memberEmail);
+        String visitor = normalize(visitorUuid);
+        String actor = normalize(actorKey);
+        String ip = normalize(clientIp);
+
+        List<AnalyticsActionType> viewActionTypes =
+                AdminAnalyticsOverviewSupport.viewActionTypesForQuery(actionType);
+        if (viewActionTypes.isEmpty()) {
+            return AdminAnalyticsHourlyTrendResponseDto.builder()
+                    .date(targetDate.toString())
+                    .hourlyTrend(buildEmptyHourlyTrend())
+                    .build();
+        }
+
+        LocalDateTime since = targetDate.atStartOfDay();
+        LocalDateTime until = targetDate.plusDays(1).atStartOfDay();
+        List<AnalyticsLog> dayLogs =
+                analyticsLogRepository
+                        .findLogsForAdminFiltersSince(
+                                since,
+                                eventId,
+                                boothId,
+                                actionType,
+                                memberFilter.applyMemberIds(),
+                                memberFilter.memberIds(),
+                                visitor,
+                                actor,
+                                ip,
+                                viewActionTypes)
+                        .stream()
+                        .filter(log -> log.getCreatedAt() != null
+                                && !log.getCreatedAt().isBefore(since)
+                                && log.getCreatedAt().isBefore(until))
+                        .toList();
+
+        return AdminAnalyticsHourlyTrendResponseDto.builder()
+                .date(targetDate.toString())
+                .hourlyTrend(buildHourlyVisitorTrendForDay(dayLogs))
+                .build();
+    }
+
+    private List<DashboardTrendPointDto> buildEmptyHourlyTrend() {
+        List<DashboardTrendPointDto> points = new ArrayList<>(24);
+        for (int hour = 0; hour < 24; hour++) {
+            points.add(DashboardTrendPointDto.builder()
+                    .label(String.format("%02d시", hour))
+                    .value(0L)
+                    .build());
+        }
+        return points;
+    }
+
+    private List<DashboardTrendPointDto> buildHourlyVisitorTrendForDay(List<AnalyticsLog> dayLogs) {
+        ZoneId kst = ZoneId.of("Asia/Seoul");
+        List<DashboardTrendPointDto> points = new ArrayList<>(24);
+        for (int hour = 0; hour < 24; hour++) {
+            int h = hour;
+            List<AnalyticsLog> hourLogs = dayLogs.stream()
+                    .filter(log -> log.getCreatedAt().atZone(kst).getHour() == h)
+                    .toList();
+            long sessions = hourLogs.isEmpty() ? 0L : sessionAggregator.countVisitorSessions(hourLogs);
+            points.add(DashboardTrendPointDto.builder()
+                    .label(String.format("%02d시", hour))
+                    .value(sessions)
+                    .build());
+        }
+        return points;
     }
 
     private long countSingleAction(
@@ -666,26 +749,6 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                             .build());
         }
         return result;
-    }
-
-    private List<DashboardTrendPointDto> buildHourlyVisitorTrend(List<AnalyticsLog> viewLogs30) {
-        ZoneId kst = ZoneId.of("Asia/Seoul");
-        List<DashboardTrendPointDto> points = new ArrayList<>(24);
-        for (int hour = 0; hour < 24; hour++) {
-            int h = hour;
-            List<AnalyticsLog> hourLogs = viewLogs30 == null
-                    ? List.of()
-                    : viewLogs30.stream()
-                            .filter(log -> log.getCreatedAt() != null
-                                    && log.getCreatedAt().atZone(kst).getHour() == h)
-                            .toList();
-            long sessions = hourLogs.isEmpty() ? 0L : sessionAggregator.countVisitorSessions(hourLogs);
-            points.add(DashboardTrendPointDto.builder()
-                    .label(String.format("%02d시", hour))
-                    .value(sessions)
-                    .build());
-        }
-        return points;
     }
 
     private static String deviceBucket(AnalyticsDeviceType deviceType) {

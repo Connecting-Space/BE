@@ -44,7 +44,6 @@ public class AdminAnalyticsOverviewResponseDto {
     private List<TopBoothDto> topBoothsByViews;
     private List<TopBoothDto> topBoothsByEngagement;
     private List<DeviceMixDto> deviceTypeMix;
-    private List<DashboardTrendPointDto> hourlyVisitorTrend;
 
     @Getter
     @Builder
