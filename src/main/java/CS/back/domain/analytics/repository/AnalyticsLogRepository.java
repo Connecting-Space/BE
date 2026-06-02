@@ -339,10 +339,9 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
 
     @Query(
             value =
-                    """
-            SELECT """
-                    + AnalyticsDateTimeSupport.SQL_KST_DAY_EXPR
-                    + """
+                    "SELECT "
+                            + AnalyticsDateTimeSupport.SQL_KST_DAY_EXPR
+                            + """
              AS day, COUNT(l.id) AS cnt
             FROM analytics_log l
             WHERE l.created_at >= :since
@@ -354,11 +353,10 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
               AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
               AND l.action_type IN (:actionTypes)
-            GROUP BY """
-                    + AnalyticsDateTimeSupport.SQL_KST_DAY_EXPR
-                    + """
-            ORDER BY day
-            """,
+            """
+                            + "GROUP BY "
+                            + AnalyticsDateTimeSupport.SQL_KST_DAY_EXPR
+                            + " ORDER BY day",
             nativeQuery = true)
     List<AdminDayCountProjection> countByDayForAdminFilters(
             @Param("since") LocalDateTime since,
