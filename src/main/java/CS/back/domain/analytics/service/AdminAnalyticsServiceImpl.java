@@ -734,7 +734,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             byBucket.computeIfAbsent(bucket, k -> new ArrayList<>()).add(log);
         }
         List<AdminAnalyticsOverviewResponseDto.DeviceMixDto> result = new ArrayList<>();
-        for (String bucket : List.of("DESKTOP", "MOBILE", "OTHER")) {
+        for (String bucket : List.of("DESKTOP", "MOBILE")) {
             List<AnalyticsLog> logs = byBucket.get(bucket);
             if (logs == null || logs.isEmpty()) {
                 continue;

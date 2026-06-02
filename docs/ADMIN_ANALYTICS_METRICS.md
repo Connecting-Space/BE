@@ -170,10 +170,10 @@ BOOTH_LIKE, EVENT_LIKE, COMMENT, EXTERNAL_LINK_CLICK, SHARE
 |------|----------------|
 | 웹(PC) | `DESKTOP` |
 | 모바일·태블릿 | `MOBILE`, `TABLET` |
-| 미상 | 그 외 / NULL |
 
+- `UNKNOWN`·NULL 등 미분류 기기는 **집계·표시에서 제외** (웹 vs 모바일·태블릿 비중만 표시)
 - 기준: 최근 30일 **조회 로그** (`viewLogs30`)
-- 값: 버킷별 **조회 세션** 수 (전체 조회 세션 대비 %는 FE 계산)
+- 값: 버킷별 **조회 세션** 수 (%는 위 두 버킷 합계 대비, FE 계산)
 
 ### 8.2 시간대별 접속 추세
 
