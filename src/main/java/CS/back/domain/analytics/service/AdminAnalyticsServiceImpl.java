@@ -15,6 +15,7 @@ import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
+import CS.back.global.util.AnalyticsDateTimeSupport;
 import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -115,7 +116,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         String actor = normalize(actorKey);
         String ip = normalize(clientIp);
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = AnalyticsDateTimeSupport.todayKst();
         LocalDateTime since60 = AdminAnalyticsOverviewSupport.sinceDays(60);
         LocalDateTime since30 = AdminAnalyticsOverviewSupport.sinceDays(30);
         LocalDateTime since7 = AdminAnalyticsOverviewSupport.sinceDays(7);

@@ -3,6 +3,7 @@ package CS.back.domain.analytics.service;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.dashboard.dto.DashboardTrendPointDto;
+import CS.back.global.util.AnalyticsDateTimeSupport;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -48,7 +49,7 @@ public class AnalyticsSessionAggregator {
             if (log.getCreatedAt() == null) {
                 continue;
             }
-            LocalDate day = log.getCreatedAt().toLocalDate();
+            LocalDate day = AnalyticsDateTimeSupport.kstDate(log.getCreatedAt());
             byDay.computeIfAbsent(day, k -> new ArrayList<>()).add(log);
         }
         Map<LocalDate, Long> sessionsByDay = new HashMap<>();
@@ -146,7 +147,7 @@ public class AnalyticsSessionAggregator {
     }
 
     public List<DashboardTrendPointDto> buildDailyTrend(Map<LocalDate, Long> sessionsByDay, int days) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = AnalyticsDateTimeSupport.todayKst();
         List<DashboardTrendPointDto> points = new ArrayList<>();
         for (int i = days - 1; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
@@ -159,7 +160,7 @@ public class AnalyticsSessionAggregator {
     }
 
     public List<DashboardTrendPointDto> buildWeeklyTrend(Map<LocalDate, Long> sessionsByWeekStart, int weeks) {
-        LocalDate thisWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate thisWeekStart = AnalyticsDateTimeSupport.kstWeekStart(AnalyticsDateTimeSupport.todayKst());
         List<DashboardTrendPointDto> points = new ArrayList<>();
         for (int i = weeks - 1; i >= 0; i--) {
             LocalDate weekStart = thisWeekStart.minusWeeks(i);

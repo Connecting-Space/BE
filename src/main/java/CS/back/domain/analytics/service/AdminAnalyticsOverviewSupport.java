@@ -3,6 +3,7 @@ package CS.back.domain.analytics.service;
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.dashboard.dto.DashboardTrendPointDto;
+import CS.back.global.util.AnalyticsDateTimeSupport;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -82,7 +83,7 @@ class AdminAnalyticsOverviewSupport {
     }
 
     static List<DashboardTrendPointDto> buildDailyTrend(Map<LocalDate, Long> countByDay, int days) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = AnalyticsDateTimeSupport.todayKst();
         List<DashboardTrendPointDto> points = new ArrayList<>();
         for (int i = days - 1; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
@@ -105,7 +106,7 @@ class AdminAnalyticsOverviewSupport {
     }
 
     static List<DashboardTrendPointDto> buildWeeklyTrend(Map<LocalDate, Long> countByWeekStart, int weeks) {
-        LocalDate thisWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate thisWeekStart = AnalyticsDateTimeSupport.kstWeekStart(AnalyticsDateTimeSupport.todayKst());
         List<DashboardTrendPointDto> points = new ArrayList<>();
         for (int i = weeks - 1; i >= 0; i--) {
             LocalDate weekStart = thisWeekStart.minusWeeks(i);
@@ -137,7 +138,7 @@ class AdminAnalyticsOverviewSupport {
     }
 
     static LocalDateTime sinceDays(int days) {
-        return LocalDate.now().minusDays(days - 1L).atStartOfDay();
+        return AnalyticsDateTimeSupport.sinceKstDaysUtc(days);
     }
 
     static String labelForAction(String actionType) {

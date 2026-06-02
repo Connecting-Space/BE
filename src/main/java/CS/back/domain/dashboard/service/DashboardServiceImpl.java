@@ -20,6 +20,7 @@ import CS.back.global.response.ErrorCode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import CS.back.global.util.AnalyticsDateTimeSupport;
 import CS.back.global.util.ApiDateTimeFormat;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
@@ -203,8 +204,8 @@ public class DashboardServiceImpl implements DashboardService {
 
         Map<LocalDate, Long> eventViewByDay = eventSessionsByDay;
         Map<LocalDate, Long> eventIxByDay = countByDay(eventInteractionLogs);
-        LocalDate today = LocalDate.now();
-        LocalDate thisWeekStart = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate today = AnalyticsDateTimeSupport.todayKst();
+        LocalDate thisWeekStart = AnalyticsDateTimeSupport.kstWeekStart(today);
         Map<LocalDate, Long> eventViewByWeek = sumDailyMapIntoWeeks(eventSessionsByDay);
         Map<LocalDate, Long> eventIxByWeek = countByWeekStart(eventInteractionLogs);
 
@@ -304,8 +305,8 @@ public class DashboardServiceImpl implements DashboardService {
         List<DashboardTrendPointDto> dailyInteractionTrend30 = buildDailyTrend(interactionByDay, 30);
         List<DashboardTrendPointDto> weeklyInteractionTrend = buildWeeklyTrend(interactionByWeek, 4);
 
-        LocalDate today = LocalDate.now();
-        LocalDate thisWeekStart = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate today = AnalyticsDateTimeSupport.todayKst();
+        LocalDate thisWeekStart = AnalyticsDateTimeSupport.kstWeekStart(today);
         Map<LocalDate, Long> viewByWeek = sumDailyMapIntoWeeks(visitorSessionsByDay);
 
         long cur7v = sumDailyRange(visitorSessionsByDay, today, 6, 0);
@@ -389,7 +390,7 @@ public class DashboardServiceImpl implements DashboardService {
             if (ts == null) {
                 continue;
             }
-            LocalDate day = ts.toLocalDate();
+            LocalDate day = AnalyticsDateTimeSupport.kstDate(ts);
             countByDay.put(day, countByDay.getOrDefault(day, 0L) + 1L);
         }
     }
@@ -402,14 +403,13 @@ public class DashboardServiceImpl implements DashboardService {
             if (ts == null) {
                 continue;
             }
-            LocalDate weekStart =
-                    ts.toLocalDate().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            LocalDate weekStart = AnalyticsDateTimeSupport.kstWeekStart(ts);
             countByWeekStart.put(weekStart, countByWeekStart.getOrDefault(weekStart, 0L) + 1L);
         }
     }
 
     private List<DashboardTrendPointDto> buildDailyTrend(Map<LocalDate, Long> countByDay, int days) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = AnalyticsDateTimeSupport.todayKst();
         List<DashboardTrendPointDto> points = new ArrayList<>();
         for (int i = days - 1; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
@@ -422,7 +422,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     private List<DashboardTrendPointDto> buildWeeklyTrend(Map<LocalDate, Long> countByWeekStart, int weeks) {
-        LocalDate thisWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate thisWeekStart = AnalyticsDateTimeSupport.kstWeekStart(AnalyticsDateTimeSupport.todayKst());
         List<DashboardTrendPointDto> points = new ArrayList<>();
         for (int i = weeks - 1; i >= 0; i--) {
             LocalDate weekStart = thisWeekStart.minusWeeks(i);
@@ -441,7 +441,7 @@ public class DashboardServiceImpl implements DashboardService {
             if (log.getCreatedAt() == null) {
                 continue;
             }
-            LocalDate day = log.getCreatedAt().toLocalDate();
+            LocalDate day = AnalyticsDateTimeSupport.kstDate(log.getCreatedAt());
             countByDay.put(day, countByDay.getOrDefault(day, 0L) + 1L);
         }
         return countByDay;
@@ -453,9 +453,7 @@ public class DashboardServiceImpl implements DashboardService {
             if (log.getCreatedAt() == null) {
                 continue;
             }
-            LocalDate weekStart = log.getCreatedAt()
-                    .toLocalDate()
-                    .with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            LocalDate weekStart = AnalyticsDateTimeSupport.kstWeekStart(log.getCreatedAt());
             countByWeekStart.put(weekStart, countByWeekStart.getOrDefault(weekStart, 0L) + 1L);
         }
         return countByWeekStart;
@@ -524,7 +522,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .filter(log -> log.getCreatedAt() != null)
                 .filter(log -> log.getActorKey() != null && !log.getActorKey().isBlank())
                 .filter(log -> {
-                    LocalDate day = log.getCreatedAt().toLocalDate();
+                    LocalDate day = AnalyticsDateTimeSupport.kstDate(log.getCreatedAt());
                     return !day.isBefore(from) && !day.isAfter(to);
                 })
                 .map(AnalyticsLog::getActorKey)
@@ -540,7 +538,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .filter(log -> log.getCreatedAt() != null)
                 .filter(log -> log.getActorKey() != null && !log.getActorKey().isBlank())
                 .filter(log -> {
-                    LocalDate day = log.getCreatedAt().toLocalDate();
+                    LocalDate day = AnalyticsDateTimeSupport.kstDate(log.getCreatedAt());
                     return !day.isBefore(from) && !day.isAfter(to);
                 })
                 .map(AnalyticsLog::getActorKey)

@@ -2,6 +2,7 @@ package CS.back.domain.analytics.repository;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.entity.AnalyticsLog;
+import CS.back.global.util.AnalyticsDateTimeSupport;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -339,7 +340,10 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
     @Query(
             value =
                     """
-            SELECT DATE(l.created_at) AS day, COUNT(l.id) AS cnt
+            SELECT """
+                    + AnalyticsDateTimeSupport.SQL_KST_DAY_EXPR
+                    + """
+             AS day, COUNT(l.id) AS cnt
             FROM analytics_log l
             WHERE l.created_at >= :since
               AND (:eventId IS NULL OR l.event_id = :eventId)
@@ -350,7 +354,9 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
               AND (:actorKey IS NULL OR l.actor_key = :actorKey)
               AND (:clientIp IS NULL OR LOWER(l.client_ip) LIKE LOWER(CONCAT('%', :clientIp, '%')))
               AND l.action_type IN (:actionTypes)
-            GROUP BY DATE(l.created_at)
+            GROUP BY """
+                    + AnalyticsDateTimeSupport.SQL_KST_DAY_EXPR
+                    + """
             ORDER BY day
             """,
             nativeQuery = true)
