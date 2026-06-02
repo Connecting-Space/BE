@@ -18,8 +18,6 @@ import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.util.ApiDateTimeFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -351,7 +349,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
             String actorKey,
             String clientIp,
             LocalDate date) {
-        LocalDate targetDate = date != null ? date : LocalDate.now();
+        LocalDate targetDate = date != null ? date : AnalyticsDateTimeSupport.todayKst();
         AdminAnalyticsMemberFilter memberFilter =
                 memberFilterResolver.resolve(memberFilterId, memberName, memberEmail);
         String visitor = normalize(visitorUuid);
@@ -367,12 +365,11 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                     .build();
         }
 
-        LocalDateTime since = targetDate.atStartOfDay();
-        LocalDateTime until = targetDate.plusDays(1).atStartOfDay();
+        AnalyticsDateTimeSupport.KstDayUtcRange dayRange = AnalyticsDateTimeSupport.kstDayToUtcRange(targetDate);
         List<AnalyticsLog> dayLogs =
                 analyticsLogRepository
                         .findLogsForAdminFiltersSince(
-                                since,
+                                dayRange.sinceInclusive(),
                                 eventId,
                                 boothId,
                                 actionType,
@@ -384,8 +381,8 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
                                 viewActionTypes)
                         .stream()
                         .filter(log -> log.getCreatedAt() != null
-                                && !log.getCreatedAt().isBefore(since)
-                                && log.getCreatedAt().isBefore(until))
+                                && !log.getCreatedAt().isBefore(dayRange.sinceInclusive())
+                                && log.getCreatedAt().isBefore(dayRange.untilExclusive()))
                         .toList();
 
         return AdminAnalyticsHourlyTrendResponseDto.builder()
@@ -406,12 +403,12 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
     }
 
     private List<DashboardTrendPointDto> buildHourlyVisitorTrendForDay(List<AnalyticsLog> dayLogs) {
-        ZoneId kst = ZoneId.of("Asia/Seoul");
         List<DashboardTrendPointDto> points = new ArrayList<>(24);
         for (int hour = 0; hour < 24; hour++) {
             int h = hour;
             List<AnalyticsLog> hourLogs = dayLogs.stream()
-                    .filter(log -> log.getCreatedAt().atZone(kst).getHour() == h)
+                    .filter(log -> log.getCreatedAt() != null
+                            && AnalyticsDateTimeSupport.kstHour(log.getCreatedAt()) == h)
                     .toList();
             long sessions = hourLogs.isEmpty() ? 0L : sessionAggregator.countVisitorSessions(hourLogs);
             points.add(DashboardTrendPointDto.builder()
