@@ -8,6 +8,8 @@ public enum AnalyticsActionType {
     EVENT_LIKE,
     COMMENT,
     EXTERNAL_LINK_CLICK,
+    /** 부스·이벤트 공유 버튼(네이티브 공유·링크 복사) */
+    SHARE,
 
     /** Primary Owner 부스 클레임(초대 링크) */
     BOOTH_CLAIM,
@@ -19,9 +21,6 @@ public enum AnalyticsActionType {
     MEMBER_LOGOUT,
     MEMBER_SIGNUP,
 
-    /** @deprecated 신규 기록 없음 — 과거 로그 조회용 */
-    @Deprecated
-    SHARE,
     /** @deprecated 신규 기록 없음 */
     @Deprecated
     BOOTH_CLICK,

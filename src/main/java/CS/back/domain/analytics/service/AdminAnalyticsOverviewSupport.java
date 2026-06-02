@@ -27,7 +27,8 @@ class AdminAnalyticsOverviewSupport {
                     "BOOTH_LIKE",
                     "EVENT_LIKE",
                     "COMMENT",
-                    "EXTERNAL_LINK_CLICK");
+                    "EXTERNAL_LINK_CLICK",
+                    "SHARE");
 
     static final List<String> BOOTH_OPERATION_ACTION_NAMES =
             List.of("BOOTH_CLAIM", "BOOTH_CO_OWNER_ADDED", "BOOTH_UPDATE", "BOOTH_DELETE");
@@ -154,6 +155,7 @@ class AdminAnalyticsOverviewSupport {
                 case EVENT_LIKE -> "이벤트 좋아요";
                 case COMMENT -> "댓글";
                 case EXTERNAL_LINK_CLICK -> "외부 링크";
+                case SHARE -> "공유";
                 case BOOTH_CLAIM -> "부스 클레임";
                 case BOOTH_CO_OWNER_ADDED -> "Co-Owner";
                 case BOOTH_UPDATE -> "부스 편집";

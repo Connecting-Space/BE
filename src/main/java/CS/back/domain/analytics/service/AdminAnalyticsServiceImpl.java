@@ -590,7 +590,7 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
 
         List<AdminAnalyticsOverviewResponseDto.EngagementMixDto> mix = new ArrayList<>();
         addMixIfPositive(mix, "views", "조회", views);
-        addMixIfPositive(mix, "engagements", "참여(좋아요·댓글·링크)", engagements);
+        addMixIfPositive(mix, "engagements", "참여(좋아요·댓글·링크·공유)", engagements);
         addMixIfPositive(mix, "booth_ops", "부스 운영", boothOps);
         addMixIfPositive(mix, "members", "회원 활동", members);
         addMixIfPositive(mix, "legacy", "레거시/기타", legacy);

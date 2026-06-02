@@ -57,12 +57,14 @@ public class DashboardServiceImpl implements DashboardService {
                     AnalyticsActionType.BOOTH_LIKE,
                     AnalyticsActionType.EVENT_LIKE,
                     AnalyticsActionType.COMMENT,
-                    AnalyticsActionType.EXTERNAL_LINK_CLICK);
+                    AnalyticsActionType.EXTERNAL_LINK_CLICK,
+                    AnalyticsActionType.SHARE);
     private static final List<AnalyticsActionType> BOOTH_INTERACTION_ACTIONS =
             List.of(
                     AnalyticsActionType.BOOTH_LIKE,
                     AnalyticsActionType.COMMENT,
-                    AnalyticsActionType.EXTERNAL_LINK_CLICK);
+                    AnalyticsActionType.EXTERNAL_LINK_CLICK,
+                    AnalyticsActionType.SHARE);
 
     private final AnalyticsLogRepository analyticsLogRepository;
     private final EventRepository eventRepository;
