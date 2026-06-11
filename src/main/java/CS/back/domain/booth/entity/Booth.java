@@ -68,6 +68,10 @@ public class Booth extends BaseEntity {
     @Column(name = "category")
     private String category;
 
+    /** 이벤트 수상팀 옵션 라벨(주최자 정의). 없으면 null */
+    @Column(name = "award_team", length = 120)
+    private String awardTeam;
+
     @Column(name = "viewCount")
     private Integer viewCount = 0;
 

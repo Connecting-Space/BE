@@ -71,6 +71,7 @@ public class EventMapper {
         event.setStatus(resolveStatusBySchedule(requestDto.getStartDate(), requestDto.getEndDate(), LocalDateTime.now()));
         event.setTitleImage(eventImageUrl);
         event.setBoothCategories(normalizeCategoryDefinitions(requestDto.getCategories()));
+        event.setAwardTeams(normalizeCategoryDefinitions(requestDto.getAwardTeams()));
         event.setInviteOnly(Boolean.TRUE.equals(requestDto.getInviteOnly()));
         event.setIsPublic(true);
         return event;
@@ -105,6 +106,16 @@ public class EventMapper {
             }
         }
         dto.setCategories(categoryDtos);
+        List<EventCategoryDto> awardTeamDtos = new ArrayList<>();
+        if (event.getAwardTeams() != null) {
+            for (BoothCategoryDefinition d : event.getAwardTeams()) {
+                if (d.getLabel() == null || d.getLabel().isBlank()) {
+                    continue;
+                }
+                awardTeamDtos.add(new EventCategoryDto(d.getLabel(), d.getColorHex()));
+            }
+        }
+        dto.setAwardTeams(awardTeamDtos);
         dto.setInviteOnly(Boolean.TRUE.equals(event.getInviteOnly()));
         dto.setIsPublic(!Boolean.FALSE.equals(event.getIsPublic()));
 

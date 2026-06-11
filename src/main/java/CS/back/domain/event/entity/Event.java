@@ -83,6 +83,15 @@ public class Event extends BaseEntity {
     @OrderColumn(name = "sort_order")
     private List<BoothCategoryDefinition> boothCategories = new ArrayList<>();
 
+    /**
+     * 주최자가 정의한 수상팀 옵션(라벨·표시 색). 부스 수상 지정·목록 필터에 사용.
+     */
+    @Builder.Default
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "event_award_teams", joinColumns = @JoinColumn(name = "event_id"))
+    @OrderColumn(name = "sort_order")
+    private List<BoothCategoryDefinition> awardTeams = new ArrayList<>();
+
     @Column(name = "startDate", nullable = false)
     private LocalDateTime startDate;
 

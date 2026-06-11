@@ -36,6 +36,10 @@ public class EventCreateRequestDto {
     @JsonDeserialize(using = FlexibleCategoriesDeserializer.class)
     private List<EventCategoryDto> categories;
 
+    /** 주최자 정의 수상팀 옵션(빈 배열 가능). 문자열 배열·{label,color} 객체 배열 모두 허용. */
+    @JsonDeserialize(using = FlexibleCategoriesDeserializer.class)
+    private List<EventCategoryDto> awardTeams;
+
     /** true면 공개 참가 신청(승인 요청) 비허용 */
     private Boolean inviteOnly;
 }

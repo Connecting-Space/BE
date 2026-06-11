@@ -118,6 +118,9 @@ public class EventServiceImpl implements EventService {
         if (requestDto.getCategories() != null) {
             event.setBoothCategories(EventMapper.normalizeCategoryDefinitions(requestDto.getCategories()));
         }
+        if (requestDto.getAwardTeams() != null) {
+            event.setAwardTeams(EventMapper.normalizeCategoryDefinitions(requestDto.getAwardTeams()));
+        }
         if (requestDto.getInviteOnly() != null) {
             event.setInviteOnly(requestDto.getInviteOnly());
         }

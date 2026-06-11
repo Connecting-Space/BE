@@ -26,6 +26,10 @@ public class EventUpdateRequestDto {
     @JsonDeserialize(using = FlexibleCategoriesDeserializer.class)
     private List<EventCategoryDto> categories;
 
+    /** null이면 기존 수상팀 옵션 유지, 배열이면 전체 교체 */
+    @JsonDeserialize(using = FlexibleCategoriesDeserializer.class)
+    private List<EventCategoryDto> awardTeams;
+
     /** null이면 유지 */
     private Boolean inviteOnly;
 }

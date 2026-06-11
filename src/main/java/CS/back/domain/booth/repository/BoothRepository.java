@@ -55,6 +55,7 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         b.createdAt,
         b.updatedAt,
         b.category,
+        b.awardTeam,
         null,
         b.claimStatus,
         null
@@ -88,6 +89,7 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         b.createdAt,
         b.updatedAt,
         b.category,
+        b.awardTeam,
         null,
         b.claimStatus,
         null
@@ -150,6 +152,7 @@ where b.id in :boothIds
         b.commentsCount,
         b.titleImage,
         b.category,
+        b.awardTeam,
         b.claimStatus
     )
     from Booth b

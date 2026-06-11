@@ -24,6 +24,7 @@ public class BoothPublicListItemDto {
     private Integer commentsCount;
     private String titleImage;
     private String category;
+    private String awardTeam;
     private BoothClaimStatus claimStatus;
     /** 목록 카드 표시용 description 요약과 별도 — 서비스에서 set, 클라이언트 통합 검색 전용 */
     private String searchText;
@@ -40,6 +41,7 @@ public class BoothPublicListItemDto {
             Integer commentsCount,
             String titleImage,
             String category,
+            String awardTeam,
             BoothClaimStatus claimStatus) {
         this.id = id;
         this.name = name;
@@ -51,6 +53,7 @@ public class BoothPublicListItemDto {
         this.commentsCount = commentsCount;
         this.titleImage = titleImage;
         this.category = category;
+        this.awardTeam = awardTeam;
         this.claimStatus = claimStatus;
     }
 }

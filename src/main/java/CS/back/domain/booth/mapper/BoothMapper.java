@@ -80,6 +80,7 @@ public class BoothMapper {
                 .titleImage(booth.getTitleImage())
                 .imageUrls(imageUrls)
                 .category(booth.getCategory())
+                .awardTeam(booth.getAwardTeam())
                 .links(links)
                 .events(eventSummaries)
                 .claimStatus(booth.getClaimStatus())

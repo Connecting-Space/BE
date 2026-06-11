@@ -51,6 +51,9 @@ public class EventResponseDto {
     /** 주최자 정의 부스 카테고리(라벨·색) */
     private List<EventCategoryDto> categories;
 
+    /** 주최자 정의 수상팀 옵션(라벨·색) */
+    private List<EventCategoryDto> awardTeams;
+
     /** 초대 전용 이벤트 여부 */
     private Boolean inviteOnly;
 

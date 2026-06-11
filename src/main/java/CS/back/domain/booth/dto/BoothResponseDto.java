@@ -41,6 +41,7 @@ public class BoothResponseDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String category;
+    private String awardTeam;
     private Set<EventSummaryDto> events;
     private BoothClaimStatus claimStatus;
     /** 요청자가 부스 운영자(소유·공동운영)인지 — ownerId 노출 없이 권한 UI 판별용 */
