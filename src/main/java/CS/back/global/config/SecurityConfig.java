@@ -149,7 +149,10 @@ public class SecurityConfig {
                 "https://connecting-space.vercel.app",
                 "https://*.vercel.app",
                 "https://app.connecting-space-back.cloud",
-                "https://*.connecting-space-back.cloud"
+                "https://*.connecting-space-back.cloud",
+                "https://booster.io.kr",
+                "https://www.booster.io.kr",
+                "https://app.connecting-space-back.cloud"
         ));
 
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
