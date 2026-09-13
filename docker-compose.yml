@@ -1,14 +1,23 @@
-# docker-compose.prod.yml
-version: "3.8"
-
 services:
   app:
     image: 577638366670.dkr.ecr.ap-northeast-2.amazonaws.com/connecting-space-back:latest
     container_name: connecting-space-back
     restart: unless-stopped
+
+    # Nginx가 Lightsail 호스트에 설치되어 있다고 가정
+    # 외부 인터넷에 8080을 직접 노출하지 않고 localhost에서만 접근
     ports:
-      - "${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
+      - "127.0.0.1:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+
     environment:
+      # ---------- JVM ----------
+      # Lightsail 2GB 기준
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx640m"
+
       # ---------- Server ----------
       SERVER_PORT: ${SERVER_PORT:-8080}
       SERVER_SSL_ENABLED: ${SERVER_SSL_ENABLED:-false}
@@ -16,14 +25,15 @@ services:
       SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-}
       SERVER_SSL_KEY_STORE_TYPE: ${SERVER_SSL_KEY_STORE_TYPE:-PKCS12}
 
-      # ---------- RDS(MySQL) ----------
-      DB_HOST: ${RDS_DB_HOST}
-      DB_PORT: ${RDS_DB_PORT}
-      DB_NAME: ${RDS_DB_NAME}
-      DB_USER: ${RDS_DB_USERNAME}
-      DB_PASSWORD: ${RDS_DB_PASSWORD}
+      # ---------- MySQL ----------
+      # Docker Compose 내부에서는 서비스 이름인 mysql로 접근
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
 
-      # ---------- MongoDB Atlas / DocumentDB ----------
+      # ---------- MongoDB Atlas ----------
       MONGO_ATLAS_URI: ${MONGO_ATLAS_URI}
 
       # ---------- OAuth2 (Google) ----------
@@ -39,7 +49,7 @@ services:
       # ---------- Frontend Redirect ----------
       OAUTH2_FRONTEND_REDIRECT_URL: ${OAUTH2_FRONTEND_REDIRECT_URL:-https://connecting-space.vercel.app/oauth/callback}
 
-      # ---------- AWS Credentials ----------
+      # ---------- AWS ----------
       AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME}
@@ -58,3 +68,46 @@ services:
       AUTH_COOKIE_ACCESS_MAXAGE: ${AUTH_COOKIE_ACCESS_MAXAGE:-3600}
       AUTH_COOKIE_REFRESH_MAXAGE: ${AUTH_COOKIE_REFRESH_MAXAGE:-604800}
 
+    # 2GB Lightsail에서 Spring이 서버 메모리를 전부 먹는 것을 방지
+    mem_limit: 800m
+
+
+  mysql:
+    image: mysql:8.4
+    container_name: connecting-space-mysql
+    restart: unless-stopped
+
+    environment:
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+
+      # 관리용 root 계정
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+
+      TZ: Asia/Seoul
+
+    # Lightsail 2GB 서버를 고려한 비교적 보수적인 설정
+    command:
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=50
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    mem_limit: 600m
+
+
+volumes:
+  mysql_data:
