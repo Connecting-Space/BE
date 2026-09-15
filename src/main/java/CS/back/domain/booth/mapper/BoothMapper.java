@@ -74,6 +74,7 @@ public class BoothMapper {
                 .description(booth.getDescription())
                 .viewCount(booth.getViewCount())
                 .cooldownViewCount(booth.getCooldownViewCount() != null ? booth.getCooldownViewCount() : 0L)
+                .cooldownViewCountBackfilled(booth.getCooldownViewCountBackfilled())
                 .likesCount(booth.getLikesCount())
                 .visitorsCount(booth.getVisitorsCount())
                 .commentsCount(booth.getCommentsCount())

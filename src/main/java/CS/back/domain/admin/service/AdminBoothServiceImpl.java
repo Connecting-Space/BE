@@ -43,6 +43,7 @@ public class AdminBoothServiceImpl implements AdminBoothService {
 
         if (req.getViewCount() != null) booth.setViewCount(req.getViewCount());
         if (req.getCooldownViewCount() != null) booth.setCooldownViewCount(req.getCooldownViewCount());
+        if (req.getCooldownViewCount() != null) booth.setCooldownViewCountBackfilled(true);
         if (req.getLikesCount() != null) booth.setLikesCount(req.getLikesCount());
         if (req.getCommentsCount() != null) booth.setCommentsCount(req.getCommentsCount());
         if (req.getVisitorsCount() != null) booth.setVisitorsCount(req.getVisitorsCount());

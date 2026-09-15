@@ -35,6 +35,9 @@ public class BoothCooldownViewSyncService {
                 continue;
             }
             Long stored = item.getCooldownViewCount();
+            if (Boolean.TRUE.equals(item.getCooldownViewCountBackfilled())) {
+                continue;
+            }
             if (stored != null && stored > 0) {
                 continue;
             }
@@ -58,12 +61,16 @@ public class BoothCooldownViewSyncService {
         if (dto == null || dto.getId() == null) {
             return;
         }
-        dto.setCooldownViewCount(resolveCooldownViewCount(dto.getId(), dto.getCooldownViewCount()));
+        dto.setCooldownViewCount(resolveCooldownViewCount(
+            dto.getId(), dto.getCooldownViewCount(), dto.getCooldownViewCountBackfilled()));
     }
 
-    private long resolveCooldownViewCount(Long boothId, Long storedCount) {
+    private long resolveCooldownViewCount(Long boothId, Long storedCount, Boolean backfilled) {
         if (boothId == null) {
             return 0L;
+        }
+        if (Boolean.TRUE.equals(backfilled)) {
+            return storedCount != null ? storedCount : 0L;
         }
         if (storedCount != null && storedCount > 0) {
             return storedCount;

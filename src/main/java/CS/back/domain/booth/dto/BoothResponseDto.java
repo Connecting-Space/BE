@@ -32,6 +32,7 @@ public class BoothResponseDto {
     private Integer viewCount;
     /** analytics BOOTH_VIEW 쿨다운 적용 조회 — 부스 운영 대시보드 「총 방문자 수」와 동일 기준 */
     private Long cooldownViewCount;
+    private Boolean cooldownViewCountBackfilled;
     private Integer likesCount;
     private Integer visitorsCount;
     private Integer commentsCount;

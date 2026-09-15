@@ -148,6 +148,7 @@ where b.id in :boothIds
         b.title,
         b.description,
         b.cooldownViewCount,
+        b.cooldownViewCountBackfilled,
         b.likesCount,
         b.commentsCount,
         b.titleImage,
@@ -171,9 +172,14 @@ where b.id in :boothIds
     int incrementCooldownViewCount(@Param("boothId") Long boothId);
 
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Booth b set b.viewCount = coalesce(b.viewCount, 0) + 1 where b.id = :boothId")
+    int incrementViewCount(@Param("boothId") Long boothId);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         update Booth b
-        set b.cooldownViewCount = :count
+        set b.cooldownViewCount = :count,
+            b.cooldownViewCountBackfilled = true
         where b.id = :boothId
     """)
     int setCooldownViewCount(@Param("boothId") Long boothId, @Param("count") Long count);
@@ -184,7 +190,7 @@ where b.id in :boothIds
     @Query("""
         select b.id
         from Booth b
-        where coalesce(b.cooldownViewCount, 0) = 0
+        where b.cooldownViewCountBackfilled = false
           and exists (
               select 1
               from AnalyticsLog l

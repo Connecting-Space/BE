@@ -20,6 +20,7 @@ public class BoothPublicListItemDto {
     private String description;
     /** analytics BOOTH_VIEW 세션 집계(15초 burst + 30분 세션) */
     private Long cooldownViewCount;
+    private Boolean cooldownViewCountBackfilled;
     private Integer likesCount;
     private Integer commentsCount;
     private String titleImage;
@@ -37,6 +38,7 @@ public class BoothPublicListItemDto {
             String title,
             String description,
             Long cooldownViewCount,
+            Boolean cooldownViewCountBackfilled,
             Integer likesCount,
             Integer commentsCount,
             String titleImage,
@@ -49,6 +51,7 @@ public class BoothPublicListItemDto {
         this.title = title;
         this.description = description;
         this.cooldownViewCount = cooldownViewCount;
+        this.cooldownViewCountBackfilled = cooldownViewCountBackfilled;
         this.likesCount = likesCount;
         this.commentsCount = commentsCount;
         this.titleImage = titleImage;

@@ -6,6 +6,8 @@ import CS.back.domain.analytics.entity.AnalyticsLog;
 import CS.back.domain.analytics.repository.AnalyticsLogRepository;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.booth.service.BoothSessionViewService;
+import CS.back.domain.event.repository.EventRepository;
+import CS.back.domain.event.service.EventSessionViewService;
 import CS.back.global.security.ratelimit.ClientIpResolver;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,6 +28,8 @@ public class AnalyticsLogService {
     private final AnalyticsLogRepository analyticsLogRepository;
     private final BoothSessionViewService boothSessionViewService;
     private final BoothRepository boothRepository;
+    private final EventRepository eventRepository;
+    private final EventSessionViewService eventSessionViewService;
     private final AnalyticsClientContextResolver clientContextResolver;
 
     /** 회원 인증·부스 운영 등 감사 로그 (actorKey = M:{memberId}) */
@@ -72,8 +76,15 @@ public class AnalyticsLogService {
         applyClientContext(log, request, null);
         analyticsLogRepository.save(log);
         if (actionType == AnalyticsActionType.BOOTH_VIEW && boothId != null) {
+            boothRepository.incrementViewCount(boothId);
             boothRepository.increaseVisitorsCount(boothId);
             boothSessionViewService.recordBoothViewIfNewSession(log);
+        }
+        if (actionType == AnalyticsActionType.EVENT_VIEW && eventId != null) {
+            eventRepository.incrementViewCount(eventId);
+        }
+        if (eventId != null) {
+            eventSessionViewService.recordEventViewIfNewSession(log);
         }
     }
 

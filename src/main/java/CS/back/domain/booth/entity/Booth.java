@@ -79,6 +79,10 @@ public class Booth extends BaseEntity {
     @Column(name = "cooldown_view_count")
     private Long cooldownViewCount = 0L;
 
+    /** true면 관리자 기준값 또는 analytics 백필값을 스케줄러가 덮어쓰지 않음 */
+    @Column(name = "cooldown_view_count_backfilled", nullable = false)
+    private Boolean cooldownViewCountBackfilled = false;
+
     @Column(name = "likesCount")
     private Integer likesCount = 0;
 

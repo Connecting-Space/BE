@@ -40,6 +40,7 @@ public class AdminEventServiceImpl implements AdminEventService {
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found: " + eventId));
         if (req.getViewCount() != null) event.setViewCount(req.getViewCount());
         if (req.getCooldownViewCount() != null) event.setCooldownViewCount(req.getCooldownViewCount());
+        if (req.getCooldownViewCount() != null) event.setCooldownViewCountBackfilled(true);
         if (req.getLikesCount() != null) event.setLikesCount(req.getLikesCount());
         if (req.getCommentsCount() != null) event.setCommentsCount(req.getCommentsCount());
         if (req.getVisitorsCount() != null) event.setVisitorsCount(req.getVisitorsCount());

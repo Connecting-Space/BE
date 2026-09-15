@@ -63,6 +63,10 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     int updateCommentsCount(@Param("id") Long id, @Param("delta") int delta);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Event e set e.viewCount = coalesce(e.viewCount, 0) + 1 where e.id = :eventId")
+    int incrementViewCount(@Param("eventId") Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "DELETE FROM event_booth WHERE event_id = :eventId", nativeQuery = true)
     void deleteEventBoothJoinRowsByEventId(@Param("eventId") Long eventId);
 
