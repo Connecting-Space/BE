@@ -58,6 +58,10 @@ public class Comment extends BaseEntity {
     @Column(name = "author_profile_image_url", length = 2048)
     private String authorProfileImageUrl;
 
+    /** 기존 일괄 백필·관리자 수동 생성 댓글은 부스 운영자 배지를 표시하지 않음 */
+    @Column(name = "admin_created", nullable = false)
+    private boolean adminCreated = false;
+
     // parent comment (nullable)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")

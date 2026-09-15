@@ -7,6 +7,7 @@ import CS.back.domain.booth.entity.Booth;
 import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.comment.repository.CommentRepository;
+import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
 import jakarta.persistence.EntityManager;
 import java.sql.PreparedStatement;
@@ -111,14 +112,14 @@ public class AdminBoothServiceImpl implements AdminBoothService {
         if (adminMemberId == null) {
             throw new IllegalArgumentException("admin member id required");
         }
-        memberRepository.findById(adminMemberId)
+        Member adminMember = memberRepository.findById(adminMemberId)
                 .orElseThrow(() -> new IllegalArgumentException("Member not found: " + adminMemberId));
 
         LocalDateTime ts = parseOrNow(req.getCreatedAt());
         Timestamp tsSql = Timestamp.valueOf(ts);
 
         // Insert comment and retrieve generated id
-        String sql = "INSERT INTO comment (is_anonymous, root_id, depth, target_type, target_id, content, event_id, edited_at, member_id, parent_id, created_at, updated_at, author_name, author_profile_image_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO comment (is_anonymous, root_id, depth, target_type, target_id, content, event_id, edited_at, member_id, parent_id, created_at, updated_at, author_name, author_profile_image_url, admin_created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
@@ -135,8 +136,9 @@ public class AdminBoothServiceImpl implements AdminBoothService {
             if (req.getParentId() != null) ps.setLong(10, req.getParentId()); else ps.setObject(10, null);
             ps.setTimestamp(11, tsSql);
             ps.setTimestamp(12, tsSql);
-            ps.setString(13, req.getWriterName());
+            ps.setString(13, req.getWriterName() != null ? req.getWriterName() : adminMember.getName());
             ps.setString(14, req.getWriterProfileImageUrl());
+            ps.setBoolean(15, true);
             return ps;
         }, keyHolder);
 

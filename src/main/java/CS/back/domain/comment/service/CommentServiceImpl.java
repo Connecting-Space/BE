@@ -367,7 +367,9 @@ public class CommentServiceImpl implements CommentService {
 
         AuthorType authorType = USER;
 
-        if (ctx.boothOwnerId != null) {
+        if (c.isAdminCreated()) {
+            authorType = USER;
+        } else if (ctx.boothOwnerId != null) {
             authorType = authorMemberId.equals(ctx.boothOwnerId) ? AuthorType.BOOTH_OWNER : USER;
         } else if (ctx.eventId != null) {
             authorType = eventAuthorTypeMap.getOrDefault(authorMemberId, USER);
