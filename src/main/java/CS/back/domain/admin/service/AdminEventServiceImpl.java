@@ -5,23 +5,26 @@ import CS.back.domain.admin.dto.ManualEventLikeRequest;
 import CS.back.domain.admin.dto.ManualEventCommentRequest;
 import CS.back.domain.event.dto.EventResponseDto;
 import CS.back.domain.event.entity.Event;
+import CS.back.domain.event.mapper.EventMapper;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.member.entity.Member;
 import CS.back.domain.member.repository.MemberRepository;
-import CS.back.domain.comment.entity.Comment;
 import CS.back.domain.comment.repository.CommentRepository;
-import CS.back.global.mapper.EventMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.persistence.EntityManager;
-import java.time.Instant;
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,79 +33,103 @@ public class AdminEventServiceImpl implements AdminEventService {
     private final MemberRepository memberRepository;
     private final CommentRepository commentRepository;
     private final JdbcTemplate jdbcTemplate;
-    private final EntityManager entityManager;
 
     @Override
     @Transactional
     public void updateEventCounts(Long eventId, AdminEventCountsUpdateRequest req) {
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found"));
-        event.setLikesCount(req.getLikesCount());
-        event.setCommentsCount(req.getCommentsCount());
-        event.setViewsCount(req.getViewsCount());
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found: " + eventId));
+        if (req.getViewCount() != null) event.setViewCount(req.getViewCount());
+        if (req.getCooldownViewCount() != null) event.setCooldownViewCount(req.getCooldownViewCount());
+        if (req.getLikesCount() != null) event.setLikesCount(req.getLikesCount());
+        if (req.getCommentsCount() != null) event.setCommentsCount(req.getCommentsCount());
+        if (req.getVisitorsCount() != null) event.setVisitorsCount(req.getVisitorsCount());
         eventRepository.save(event);
+    }
+
+    private LocalDateTime parseOrNow(String s) {
+        if (s == null) return LocalDateTime.now();
+        try {
+            return LocalDateTime.parse(s);
+        } catch (DateTimeParseException ignored) {}
+        DateTimeFormatter f1 = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSSSSS");
+        DateTimeFormatter f2 = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        try { return LocalDateTime.parse(s, f1); } catch (DateTimeParseException ignored) {}
+        try { return LocalDateTime.parse(s, f2); } catch (DateTimeParseException ignored) {}
+        throw new IllegalArgumentException("Invalid createdAt format. Use ISO-8601 or 'yyyy-MM-dd HH:mm:ss.SSSSSS'");
     }
 
     @Override
     @Transactional
     public void createManualEventLike(Long eventId, ManualEventLikeRequest req, Long adminMemberId) {
-        String createdAt = req.getCreatedAt();
-        LocalDateTime createdDateTime = parseOrNow(createdAt);
-        String sql = "INSERT INTO event_like (event_id, member_id, created_at) VALUES (?, ?, ?)";
-        jdbcTemplate.update(sql, eventId, adminMemberId, createdDateTime);
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found"));
-        event.setLikesCount(event.getLikesCount() + 1);
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found: " + eventId));
+        if (adminMemberId == null) throw new IllegalArgumentException("admin member id required");
+        memberRepository.findById(adminMemberId).orElseThrow(() -> new IllegalArgumentException("Member not found: " + adminMemberId));
+
+        LocalDateTime ts = parseOrNow(req.getCreatedAt());
+        Timestamp tsSql = Timestamp.valueOf(ts);
+
+        String sql = "INSERT INTO event_like (event_id, member_id, created_at, updated_at) VALUES (?, ?, ?, ?)";
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
+            ps.setLong(1, eventId);
+            ps.setLong(2, adminMemberId);
+            ps.setTimestamp(3, tsSql);
+            ps.setTimestamp(4, tsSql);
+            return ps;
+        }, keyHolder);
+
+        Integer likes = event.getLikesCount();
+        if (likes == null) likes = 0;
+        event.setLikesCount(likes + 1);
         eventRepository.save(event);
     }
 
     @Override
     @Transactional
     public void createManualEventComment(Long eventId, ManualEventCommentRequest req, Long adminMemberId) {
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found"));
-        Member member = memberRepository.findById(adminMemberId).orElseThrow(() -> new IllegalArgumentException("Member not found"));
-        LocalDateTime createdAt = parseOrNow(req.getCreatedAt());
-        Comment comment = Comment.builder()
-                .targetId(eventId)
-                .targetType("EVENT")
-                .member(member)
-                .writerName(req.getWriterName())
-                .writerProfileImageUrl(req.getWriterProfileImageUrl())
-                .adminCreated(true)
-                .content(req.getContent())
-                .createdAt(createdAt)
-                .build();
-        commentRepository.save(comment);
-        // Set root_id to self if root_id is null
-        if (comment.getRootId() == null) {
-            comment.setRootId(comment.getId());
-            commentRepository.save(comment);
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found: " + eventId));
+        if (adminMemberId == null) throw new IllegalArgumentException("admin member id required");
+        var adminMember = memberRepository.findById(adminMemberId).orElseThrow(() -> new IllegalArgumentException("Member not found: " + adminMemberId));
+
+        LocalDateTime ts = parseOrNow(req.getCreatedAt());
+        Timestamp tsSql = Timestamp.valueOf(ts);
+
+        String sql = "INSERT INTO comment (is_anonymous, root_id, depth, target_type, target_id, content, event_id, edited_at, member_id, parent_id, created_at, updated_at, author_name, author_profile_image_url, admin_created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
+            ps.setBoolean(1, Boolean.TRUE.equals(req.getIsAnonymous()));
+            ps.setObject(2, null);
+            ps.setInt(3, req.getDepth() == null ? 0 : req.getDepth());
+            ps.setString(4, "EVENT");
+            ps.setLong(5, eventId);
+            ps.setString(6, req.getContent());
+            if (req.getEventId() != null) ps.setLong(7, req.getEventId()); else ps.setObject(7, null);
+            ps.setObject(8, null);
+            ps.setLong(9, adminMemberId);
+            if (req.getParentId() != null) ps.setLong(10, req.getParentId()); else ps.setObject(10, null);
+            ps.setTimestamp(11, tsSql);
+            ps.setTimestamp(12, tsSql);
+            ps.setString(13, req.getWriterName());
+            ps.setString(14, req.getWriterProfileImageUrl());
+            ps.setBoolean(15, true);
+            return ps;
+        }, keyHolder);
+
+        Number genId = Objects.requireNonNull(keyHolder.getKey(), "Failed to insert comment");
+        long commentId = genId.longValue();
+
+        if (req.getDepth() == null || req.getDepth() == 0) {
+            jdbcTemplate.update("UPDATE comment SET root_id = ? WHERE id = ?", commentId, commentId);
         }
-        event.setCommentsCount(event.getCommentsCount() + 1);
-        eventRepository.save(event);
+
+        eventRepository.updateCommentsCount(eventId, 1);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<EventResponseDto> listEvents() {
         List<Event> events = eventRepository.findAllWithRoles();
-        return EventMapper.toResponseDto(events);
-    }
-
-    private LocalDateTime parseOrNow(String dateTimeStr) {
-        if (dateTimeStr == null || dateTimeStr.isEmpty()) {
-            return LocalDateTime.now();
-        }
-        try {
-            return LocalDateTime.parse(dateTimeStr, DateTimeFormatter.ISO_DATE_TIME);
-        } catch (Exception ignored) {}
-        try {
-            return LocalDateTime.parse(dateTimeStr, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSSSSS"));
-        } catch (Exception ignored) {}
-        try {
-            return LocalDateTime.parse(dateTimeStr, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));
-        } catch (Exception ignored) {}
-        try {
-            return LocalDateTime.ofInstant(Instant.parse(dateTimeStr), ZoneId.systemDefault());
-        } catch (Exception ignored) {}
-        return LocalDateTime.now();
+        return events.stream().map(EventMapper::toResponseDto).collect(Collectors.toList());
     }
 }

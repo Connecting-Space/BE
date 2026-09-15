@@ -2,11 +2,10 @@ package CS.back.domain.admin.dto;
 
 import lombok.Getter;
 import lombok.Setter;
-import javax.validation.constraints.NotNull;
 
 @Getter
 @Setter
 public class ManualEventLikeRequest {
-    @NotNull
-    private String createdAt;
+    private String createdAt; // optional, ISO-8601 or "yyyy-MM-dd HH:mm:ss.SSSSSS"
+    private Long eventId; // optional context
 }
