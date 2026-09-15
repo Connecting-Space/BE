@@ -376,8 +376,8 @@ public class CommentServiceImpl implements CommentService {
         CommentResponseDto.MemberInfoDto memberInfo =
                 new CommentResponseDto.MemberInfoDto(
                         authorMemberId,
-                        c.getMember().getName(),
-                        c.getMember().getProfileImageUrl()
+                        c.getAuthorName() != null ? c.getAuthorName() : c.getMember().getName(),
+                        c.getAuthorProfileImageUrl() != null ? c.getAuthorProfileImageUrl() : c.getMember().getProfileImageUrl()
                 );
 
         return new ResolvedAuthor(authorType, memberInfo, isMine, false, c.getContent());

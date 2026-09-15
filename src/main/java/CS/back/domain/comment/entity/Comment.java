@@ -52,6 +52,12 @@ public class Comment extends BaseEntity {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
+    @Column(name = "author_name", length = 200)
+    private String authorName;
+
+    @Column(name = "author_profile_image_url", length = 2048)
+    private String authorProfileImageUrl;
+
     // parent comment (nullable)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")

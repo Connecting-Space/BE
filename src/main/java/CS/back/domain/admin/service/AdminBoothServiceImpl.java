@@ -4,6 +4,7 @@ import CS.back.domain.admin.dto.AdminBoothCountsUpdateRequest;
 import CS.back.domain.admin.dto.ManualCommentRequest;
 import CS.back.domain.admin.dto.ManualLikeRequest;
 import CS.back.domain.booth.entity.Booth;
+import CS.back.domain.booth.dto.BoothPublicListItemDto;
 import CS.back.domain.booth.repository.BoothRepository;
 import CS.back.domain.comment.repository.CommentRepository;
 import CS.back.domain.member.repository.MemberRepository;
@@ -11,8 +12,11 @@ import jakarta.persistence.EntityManager;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -47,24 +51,34 @@ public class AdminBoothServiceImpl implements AdminBoothService {
 
     private LocalDateTime parseOrNow(String s) {
         if (s == null) return LocalDateTime.now();
+        // try ISO
         try {
             return LocalDateTime.parse(s);
+        } catch (DateTimeParseException ignored) {}
+        // try SQL-style with space and microseconds
+        DateTimeFormatter f1 = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSSSSS");
+        DateTimeFormatter f2 = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        try {
+            return LocalDateTime.parse(s, f1);
+        } catch (DateTimeParseException ignored) {}
+        try {
+            return LocalDateTime.parse(s, f2);
         } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException("Invalid createdAt format. Use ISO-8601 local date-time (e.g. 2023-06-01T12:34:56)");
+            throw new IllegalArgumentException("Invalid createdAt format. Use ISO-8601 or 'yyyy-MM-dd HH:mm:ss.SSSSSS'", e);
         }
     }
 
     @Override
     @Transactional
-    public void createManualBoothLike(Long boothId, ManualLikeRequest req) {
+    public void createManualBoothLike(Long boothId, ManualLikeRequest req, Long adminMemberId) {
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new IllegalArgumentException("Booth not found: " + boothId));
 
-        if (req.getMemberId() == null) {
-            throw new IllegalArgumentException("memberId is required");
+        if (adminMemberId == null) {
+            throw new IllegalArgumentException("admin member id required");
         }
-        memberRepository.findById(req.getMemberId())
-                .orElseThrow(() -> new IllegalArgumentException("Member not found: " + req.getMemberId()));
+        memberRepository.findById(adminMemberId)
+                .orElseThrow(() -> new IllegalArgumentException("Member not found: " + adminMemberId));
 
         LocalDateTime ts = parseOrNow(req.getCreatedAt());
         Timestamp tsSql = Timestamp.valueOf(ts);
@@ -74,7 +88,7 @@ public class AdminBoothServiceImpl implements AdminBoothService {
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
             ps.setLong(1, boothId);
-            ps.setLong(2, req.getMemberId());
+            ps.setLong(2, adminMemberId);
             if (req.getEventId() != null) ps.setLong(3, req.getEventId()); else ps.setObject(3, null);
             ps.setTimestamp(4, tsSql);
             ps.setTimestamp(5, tsSql);
@@ -90,21 +104,21 @@ public class AdminBoothServiceImpl implements AdminBoothService {
 
     @Override
     @Transactional
-    public void createManualBoothComment(Long boothId, ManualCommentRequest req) {
+    public void createManualBoothComment(Long boothId, ManualCommentRequest req, Long adminMemberId) {
         Booth booth = boothRepository.findById(boothId)
                 .orElseThrow(() -> new IllegalArgumentException("Booth not found: " + boothId));
 
-        if (req.getMemberId() == null) {
-            throw new IllegalArgumentException("memberId is required");
+        if (adminMemberId == null) {
+            throw new IllegalArgumentException("admin member id required");
         }
-        memberRepository.findById(req.getMemberId())
-                .orElseThrow(() -> new IllegalArgumentException("Member not found: " + req.getMemberId()));
+        memberRepository.findById(adminMemberId)
+                .orElseThrow(() -> new IllegalArgumentException("Member not found: " + adminMemberId));
 
         LocalDateTime ts = parseOrNow(req.getCreatedAt());
         Timestamp tsSql = Timestamp.valueOf(ts);
 
         // Insert comment and retrieve generated id
-        String sql = "INSERT INTO comment (is_anonymous, root_id, depth, target_type, target_id, content, event_id, edited_at, member_id, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO comment (is_anonymous, root_id, depth, target_type, target_id, content, event_id, edited_at, member_id, parent_id, created_at, updated_at, author_name, author_profile_image_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
@@ -117,10 +131,12 @@ public class AdminBoothServiceImpl implements AdminBoothService {
             ps.setString(6, req.getContent());
             if (req.getEventId() != null) ps.setLong(7, req.getEventId()); else ps.setObject(7, null);
             ps.setObject(8, null); // edited_at
-            ps.setLong(9, req.getMemberId());
+            ps.setLong(9, adminMemberId);
             if (req.getParentId() != null) ps.setLong(10, req.getParentId()); else ps.setObject(10, null);
             ps.setTimestamp(11, tsSql);
             ps.setTimestamp(12, tsSql);
+            ps.setString(13, req.getWriterName());
+            ps.setString(14, req.getWriterProfileImageUrl());
             return ps;
         }, keyHolder);
 
@@ -134,5 +150,20 @@ public class AdminBoothServiceImpl implements AdminBoothService {
 
         // increment commentsCount on Booth
         boothRepository.updateCommentsCount(boothId, 1);
+    }
+
+    @Override
+    public List<BoothPublicListItemDto> listBooths() {
+        List<Long> ids = boothRepository.findAllBoothIds();
+        if (ids.isEmpty()) return List.of();
+        List<BoothPublicListItemDto> dtos = boothRepository.findPublicListDtosByBoothIds(ids);
+        // set searchText summary
+        return dtos.stream().peek(d -> {
+            String desc = d.getDescription();
+            if (desc != null) {
+                String s = desc.length() > 200 ? desc.substring(0, 200) : desc;
+                d.setSearchText(s);
+            }
+        }).collect(Collectors.toList());
     }
 }

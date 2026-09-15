@@ -10,11 +10,17 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ManualCommentRequest {
+    /** ignored: member will be set to admin performing the request */
     private Long memberId;
     private Boolean isAnonymous = false;
     private String content;
-    private String createdAt; // ISO-8601 string, optional
+    /** Flexible timestamp formats accepted (ISO-8601 or "yyyy-MM-dd HH:mm:ss.SSSSSS") */
+    private String createdAt; // optional
     private Long eventId; // optional
     private Integer depth = 0; // default root
     private Long parentId; // optional
+
+    /** Optional override for displayed author name/profile when creating a manual comment */
+    private String writerName;
+    private String writerProfileImageUrl;
 }
