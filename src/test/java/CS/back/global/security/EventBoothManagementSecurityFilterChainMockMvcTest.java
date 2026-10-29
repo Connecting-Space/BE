@@ -49,6 +49,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(classes = EventBoothManagementSecurityFilterChainMockMvcTest.TestApplication.class)
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
+        "jwt.secret=security-filter-test-secret-security-filter-test",
         "auth.cookie.secure=true",
         "auth.cookie.sameSite=None"
 })
