@@ -1,0 +1,92 @@
+name: R10 Security Regression
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  r10-security-regression:
+    # R10 review branch only. Other PRs do not consume this focused test job.
+    if: github.event.pull_request.head.ref == 'fix/r10-event-booth-access-control'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify focused regression sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            src/test/java/CS/back/domain/event/service/EventPublicDetailAccessTest.java
+            src/test/java/CS/back/domain/event/controller/EventPublicBoothAccessControllerTest.java
+            src/test/java/CS/back/domain/event/controller/EventManagementAccessPolicyTest.java
+            src/test/java/CS/back/domain/booth/service/BoothPublicResourceAccessTest.java
+            src/test/java/CS/back/domain/booth/controller/BoothPublicAccessControllerTest.java
+            src/test/java/CS/back/domain/booth/controller/BoothManagementAccessPolicyTest.java
+            src/test/java/CS/back/global/security/EventBoothManagementSecurityFilterChainMockMvcTest.java
+          )
+          missing=0
+          for path in "${required[@]}"; do
+            if [[ ! -f "$path" ]]; then
+              echo "Missing focused regression source: $path" >&2
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Run R10 focused security regression
+        run: |
+          ./gradlew --no-daemon test \
+            --tests '*EventPublicDetailAccessTest' \
+            --tests '*EventPublicBoothAccessControllerTest' \
+            --tests '*EventManagementAccessPolicyTest' \
+            --tests '*BoothPublicResourceAccessTest' \
+            --tests '*BoothPublicAccessControllerTest' \
+            --tests '*BoothManagementAccessPolicyTest' \
+            --tests '*EventBoothManagementSecurityFilterChainMockMvcTest'
+
+      - name: Assert 40 R10 test results
+        shell: python3 {0}
+        run: |
+          import glob
+          import xml.etree.ElementTree as ET
+
+          expected = {
+              'EventPublicDetailAccessTest',
+              'EventPublicBoothAccessControllerTest',
+              'EventManagementAccessPolicyTest',
+              'BoothPublicResourceAccessTest',
+              'BoothPublicAccessControllerTest',
+              'BoothManagementAccessPolicyTest',
+              'EventBoothManagementSecurityFilterChainMockMvcTest',
+          }
+          total = failures = errors = skipped = 0
+          seen = set()
+          for report in glob.glob('build/test-results/test/TEST-*.xml'):
+              suite = ET.parse(report).getroot()
+              name = suite.attrib.get('name', '')
+              simple_name = name.rsplit('.', 1)[-1]
+              if simple_name not in expected:
+                  continue
+              seen.add(simple_name)
+              total += int(suite.attrib.get('tests', '0'))
+              failures += int(suite.attrib.get('failures', '0'))
+              errors += int(suite.attrib.get('errors', '0'))
+              skipped += int(suite.attrib.get('skipped', '0'))
+          assert seen == expected, f'missing reports: {sorted(expected - seen)}'
+          assert (total, failures, errors, skipped) == (40, 0, 0, 0), (total, failures, errors, skipped)
+          print(f'R10 independent regression: {total} PASS')
