@@ -40,7 +40,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -49,7 +49,6 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(classes = EventBoothManagementSecurityFilterChainMockMvcTest.TestApplication.class)
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "app.oauth2.enabled=false",
         "auth.cookie.secure=true",
         "auth.cookie.sameSite=None"
 })
@@ -78,6 +77,9 @@ class EventBoothManagementSecurityFilterChainMockMvcTest {
 
     @MockitoBean
     private OAuth2LoginFailureHandler oauth2LoginFailureHandler;
+
+    @MockitoBean
+    private ClientRegistrationRepository clientRegistrationRepository;
 
     @BeforeEach
     void resetCollaborators() {
@@ -168,11 +170,6 @@ class EventBoothManagementSecurityFilterChainMockMvcTest {
             RateLimitProperties properties = new RateLimitProperties();
             properties.setEnabled(false);
             return new RateLimitFilter(properties, mock(RateLimitGuard.class), new com.fasterxml.jackson.databind.ObjectMapper());
-        }
-
-        @Bean
-        OAuth2AuthorizationRequestResolver oauth2AuthorizationRequestResolver() {
-            return mock(OAuth2AuthorizationRequestResolver.class);
         }
     }
 }
