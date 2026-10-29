@@ -26,6 +26,7 @@ import CS.back.domain.evaluation.repository.EvaluationAssignmentRepository;
 import CS.back.domain.evaluation.repository.EvaluationRepository;
 import CS.back.domain.event.entity.Event;
 import CS.back.domain.event.entity.EventBoothSlotAssignment;
+import CS.back.domain.event.dto.EventSummaryDto;
 import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.service.EventRoleService;
@@ -33,6 +34,7 @@ import CS.back.domain.map.entity.MapLayout;
 import CS.back.domain.map.repository.MapLayoutRepository;
 import CS.back.domain.map.util.ReactFlowMapLayoutPatcher;
 import CS.back.domain.member.entity.Member;
+import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.entity.TargetType;
 import CS.back.global.S3.S3UploadUtil;
@@ -343,14 +345,16 @@ public class BoothServiceImpl implements BoothService {
 
     @Override
     public Optional<List<BoothResponseDto>> getByEventId(Long eventId){
+        Event event = eventRepository.findById(eventId).orElse(null);
+        // This is an anonymous legacy endpoint. Preserve its existing empty-list
+        // contract for absent events while making a private event indistinguishable
+        // from an absent one.
+        if (event == null || Boolean.FALSE.equals(event.getIsPublic())) {
+            return Optional.of(List.of());
+        }
 
-        List<Booth> booths = boothRepository.findAllByOwnerIdWithOwnerAndEvents(eventId);
-
-        List<BoothResponseDto> boothDtos = booths.stream()
-                .map(BoothMapper::toResponseDto)
-                .map(this::attachCooldownViewCount)
-                .toList();
-
+        List<BoothResponseDto> boothDtos = boothRepository.findBoothDtosByEventId(eventId);
+        boothDtos.forEach(dto -> applyPublicPrivacy(dto, false));
         return Optional.of(boothDtos);
     }
 
@@ -367,11 +371,24 @@ public class BoothServiceImpl implements BoothService {
         Booth booth = boothRepository.findByIdWithOwner(boothId)
                 .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
 
+        if (isLinkedOnlyToPrivateEvents(booth) && !canAccessPrivateLinkedBooth(memberId, booth)) {
+            throw new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId);
+        }
+
         BoothResponseDto dto = BoothMapper.toResponseDto(booth);
         boothCooldownViewSyncService.enrichBoothResponseDto(dto);
         boolean managedByRequester = isBoothManager(memberId, booth);
         dto.setOwnedByRequester(managedByRequester);
         applyPublicPrivacy(dto, managedByRequester);
+        if (!managedByRequester) {
+            dto.setEvents(booth.getEvents().stream()
+                    .filter(event -> !Boolean.FALSE.equals(event.getIsPublic()))
+                    .map(event -> EventSummaryDto.builder()
+                            .id(event.getId())
+                            .title(event.getTitle())
+                            .build())
+                    .collect(Collectors.toSet()));
+        }
         return dto;
     }
 
@@ -488,8 +505,10 @@ public class BoothServiceImpl implements BoothService {
     }
 
     @Override
-    public List<BoothOwnerMemberDto> listCoOwners(Long boothId) {
-        if (!boothRepository.existsById(boothId)) {
+    public List<BoothOwnerMemberDto> listCoOwners(Long memberId, Long boothId) {
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId));
+        if (isLinkedOnlyToPrivateEvents(booth) && !canAccessPrivateLinkedBooth(memberId, booth)) {
             throw new ApiException(ErrorCode.BOOTH_NOT_FOUND, "Booth not found with id: " + boothId);
         }
         return boothOwnerMemberRepository.findByBooth_IdAndRoleType(boothId, BoothOwnerRoleType.CO_OWNER).stream()
@@ -760,5 +779,31 @@ public class BoothServiceImpl implements BoothService {
             return true;
         }
         return boothOwnerMemberRepository.existsByBoothMemberAndRole(booth.getId(), memberId, BoothOwnerRoleType.CO_OWNER);
+    }
+
+    private boolean isLinkedOnlyToPrivateEvents(Booth booth) {
+        return !booth.getEvents().isEmpty()
+                && booth.getEvents().stream().allMatch(event -> Boolean.FALSE.equals(event.getIsPublic()));
+    }
+
+    private boolean canAccessPrivateLinkedBooth(Long memberId, Booth booth) {
+        if (memberId == null) {
+            return false;
+        }
+        if (isBoothManager(memberId, booth)) {
+            return true;
+        }
+        boolean isAdmin = memberRepository.findById(memberId)
+                .map(member -> member.getRole() == Role.ADMIN)
+                .orElse(false);
+        if (isAdmin) {
+            return true;
+        }
+        return booth.getEvents().stream()
+                .filter(event -> Boolean.FALSE.equals(event.getIsPublic()))
+                .map(Event::getId)
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(eventId -> eventRoleService.hasOrganizerRole(memberId, eventId)
+                        || eventRoleService.hasStaffRole(memberId, eventId));
     }
 }

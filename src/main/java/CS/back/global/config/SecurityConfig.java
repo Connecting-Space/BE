@@ -64,6 +64,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/members/email-verification/verify").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/events/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/booths/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/*/roles/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/*/roles/member-lookup").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/*/roles").authenticated()

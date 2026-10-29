@@ -284,6 +284,11 @@ public class EventServiceImpl implements EventService {
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
 
         Set<Long> boothIdSet = collectLinkedBoothIds(event);
+        // This method backs the anonymous public endpoint. Keep a private Event's
+        // linked booth list indistinguishable from a missing Event.
+        if (Boolean.FALSE.equals(event.getIsPublic())) {
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId);
+        }
 
         if (boothIdSet.isEmpty()) {
             return List.of();

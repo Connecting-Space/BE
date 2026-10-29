@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -90,6 +91,7 @@ public class BoothController {
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
     }
 
+    @PreAuthorize("@auth.isAuthenticatedSelf(#memberId)")
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<List<BoothResponseDto>>> getMyBooths(
             @AuthenticationPrincipal Long memberId) {
@@ -144,8 +146,9 @@ public class BoothController {
     }
 
     @GetMapping("/{boothId}/co-owners")
-    public ResponseEntity<ApiResponse<List<BoothOwnerMemberDto>>> listCoOwners(@PathVariable Long boothId) {
-        return ApiResponse.toResponseEntity(SuccessCode.OK, boothService.listCoOwners(boothId));
+    public ResponseEntity<ApiResponse<List<BoothOwnerMemberDto>>> listCoOwners(
+            @AuthenticationPrincipal Long memberId, @PathVariable Long boothId) {
+        return ApiResponse.toResponseEntity(SuccessCode.OK, boothService.listCoOwners(memberId, boothId));
     }
 
     @PostMapping("/{boothId}/co-owners/{targetMemberId}")

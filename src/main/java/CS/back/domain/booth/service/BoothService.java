@@ -31,7 +31,7 @@ public interface BoothService {
 
     String uploadInlineImage(Long memberId, MultipartFile file);
 
-    List<BoothOwnerMemberDto> listCoOwners(Long boothId);
+    List<BoothOwnerMemberDto> listCoOwners(Long memberId, Long boothId);
 
     void addCoOwner(Long requesterMemberId, Long boothId, Long targetMemberId);
 

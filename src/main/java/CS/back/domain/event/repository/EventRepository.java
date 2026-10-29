@@ -50,7 +50,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
          join fetch r.member m
          where m.id = :memberId
            and r.role in :roles
-           and e.isPublic = true
      """)
      List<Event> findAllWithRolesByMemberIdAndRoleIn(@Param("memberId") Long memberId, @Param("roles") List<String> roles);
 

@@ -68,6 +68,7 @@ public class EventController {
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
     }
 
+    @PreAuthorize("@auth.isAuthenticatedSelf(#memberId)")
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<List<EventResponseDto>>> getMyEvents(
             @AuthenticationPrincipal Long memberId) {
