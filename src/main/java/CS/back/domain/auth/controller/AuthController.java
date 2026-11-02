@@ -2,6 +2,7 @@ package CS.back.domain.auth.controller;
 
 import CS.back.domain.analytics.entity.AnalyticsActionType;
 import CS.back.domain.analytics.service.AnalyticsLogService;
+import CS.back.domain.auth.dto.CsrfTokenResponse;
 import CS.back.domain.auth.dto.LoginRequestDto;
 import CS.back.domain.auth.dto.LoginResponseDto;
 import CS.back.domain.auth.dto.LoginResult;
@@ -22,10 +23,16 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +49,7 @@ public class AuthController {
     private final JwtTokenProvider jwtTokenProvider;
     private final MemberService memberService;
     private final RateLimitGuard rateLimitGuard;
+    private final CsrfTokenRepository csrfTokenRepository;
     // 쿠키 설정을 프로퍼티로 주입
     @Value("${auth.cookie.secure:true}")
     private boolean authCookieSecure;
@@ -57,6 +65,18 @@ public class AuthController {
 
     @Value("${auth.cookie.refresh-max-age:604800}")
     private long authCookieRefreshMaxAge;
+
+    @GetMapping("/csrf")
+    public ResponseEntity<ApiResponse<CsrfTokenResponse>> csrf(HttpServletRequest request) {
+        Object attribute = request.getAttribute(CsrfToken.class.getName());
+        if (!(attribute instanceof CsrfToken csrfToken)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String token = csrfToken.getToken();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.onSuccess(new CsrfTokenResponse(csrfToken.getHeaderName(), token)));
+    }
 
     // 사용자 로그인
     @PostMapping("/login")
@@ -142,6 +162,7 @@ public class AuthController {
         // 쿠키 헤더에 추가
         response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        csrfTokenRepository.saveToken(null, request, response);
 
         return ApiResponse.toResponseEntity(SuccessCode.OK, logoutMessage);
     }

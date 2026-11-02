@@ -32,7 +32,7 @@ public class EventController {
 
     private final EventService eventService;
 
-    @PreAuthorize("@auth.isAdmin(#memberId)")
+    @PreAuthorize("@auth.isAuthenticatedSelf(#memberId)")
     @PostMapping(value = "/create", consumes = MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<EventResponseDto>> createEvent(
             @AuthenticationPrincipal Long memberId,
