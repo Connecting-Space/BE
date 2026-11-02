@@ -1,0 +1,61 @@
+# 변경성 E2E 전용. qa-e2e 단독 profile 및 configtree secret 없이 기동하지 않는다.
+spring:
+  config:
+    import: "configtree:/run/secrets/qa-e2e/"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration
+  datasource:
+    url: jdbc:mysql://mysql:3306/booster_qa_e2e?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul
+    username: ${mysql.app-username}
+    password: ${mysql.app-password}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  data:
+    mongodb:
+      uri: mongodb://${mongo.app-username}:${mongo.app-password}@mongo:27017/booster_qa_e2e?authSource=booster_qa_e2e
+      database: booster_qa_e2e
+      auto-index-creation: false
+  mail:
+    host: mailpit
+    port: 1025
+    username: ${qa.mail-from}
+    password: ""
+    properties.mail.smtp:
+      auth: false
+      ssl.enable: false
+  task.scheduling.enabled: false
+  servlet.multipart:
+    max-file-size: 10MB
+    max-request-size: 10MB
+aws:
+  access-key: ${s3mock.access-key}
+  secret-key: ${s3mock.secret-key}
+  region: us-east-1
+  s3-bucket: booster-qa-e2e
+app:
+  oauth2.enabled: false
+  cors.allowed-origins: http://gateway:8080,http://localhost:4300
+  registration.social-signup-enabled: false
+backfill:
+  event-session-views: false
+  booth-session-views: false
+qa-e2e:
+  enabled: true
+  namespace: booster-qa-e2e
+  fixture-seed:
+    # Default is disabled; the bootstrap must supply the single-use approval explicitly.
+    enabled: false
+    approval: ${QA_E2E_FIXTURE_SEED_APPROVAL:}
+    fingerprint: ${QA_E2E_FIXTURE_FINGERPRINT:}
+    compose-project: ${QA_E2E_COMPOSE_PROJECT:}
+    email-domain: qa-e2e.invalid
+    # baseline only by default. public-detail must be selected explicitly with
+    # its own approval and fingerprint in an isolated qa-e2e runtime.
+    variant: ${QA_E2E_FIXTURE_VARIANT:baseline}
+  s3:
+    endpoint: http://s3mock:9090
+    public-url: http://s3mock:9090/booster-qa-e2e
+    namespace-prefix: qa-e2e

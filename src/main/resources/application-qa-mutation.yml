@@ -1,0 +1,66 @@
+# Mutation QA 전용. 현재 Desktop qa-e2e와 완전히 다른 DB·bucket·namespace만 허용한다.
+spring:
+  config:
+    import: "configtree:/run/secrets/qa-mutation/"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration
+  datasource:
+    url: jdbc:mysql://mysql:3306/booster_qa_mutation?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul
+    username: ${mysql.app-username}
+    password: ${mysql.app-password}
+  jpa:
+    generate-ddl: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.hbm2ddl.auto: validate
+      jakarta.persistence.schema-generation.database.action: none
+  sql.init.mode: never
+  data:
+    mongodb:
+      uri: mongodb://${mongo.app-username}:${mongo.app-password}@mongo:27017/booster_qa_mutation?authSource=booster_qa_mutation
+      database: booster_qa_mutation
+      auto-index-creation: false
+  mail:
+    host: mailpit
+    port: 1025
+    username: ${qa.mail-from}
+    password: ""
+    properties.mail.smtp:
+      auth: false
+      ssl.enable: false
+  task.scheduling.enabled: false
+
+aws:
+  access-key: ${s3mock.access-key}
+  secret-key: ${s3mock.secret-key}
+  region: us-east-1
+  s3-bucket: booster-qa-mutation
+
+app:
+  oauth2.enabled: false
+  cors.allowed-origins: http://gateway:8080,http://localhost:4301
+  registration.social-signup-enabled: false
+
+backfill:
+  event-session-views: false
+  booth-session-views: false
+
+qa-mutation:
+  enabled: true
+  namespace: booster-qa-mutation
+  compose-project: booster-qa-mutation
+  s3:
+    endpoint: http://s3mock:9090
+    public-url: http://s3mock:9090/booster-qa-mutation
+    namespace-prefix: qa-mutation
+  ledger:
+    directory: /var/lib/booster-qa-mutation/s3-ledger
+    run-manifest: /var/lib/booster-qa-mutation/s3-ledger-manifest/run-manifest.json
+  event-ownership:
+    manifest-hmac-key: ${qa-mutation.event-ownership.manifest-hmac-key}
+    # Read-only server-owned manifest. It is intentionally absent until a
+    # later explicit run approval; absence blocks qa-mutation event creation.
+    run-manifest: /var/lib/booster-qa-mutation/s3-ledger-manifest/event-ownership-run-manifest.json

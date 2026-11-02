@@ -8,6 +8,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 /** analytics 로그 기준 event.cooldown_view_count 컬럼을 주기적으로 동기화 (GET lazy backfill 대체) */
 @Slf4j
 @Component
+@Profile("!qa-mutation")
 @RequiredArgsConstructor
 public class EventCooldownViewSyncScheduler {
 

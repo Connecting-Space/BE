@@ -1,0 +1,60 @@
+spring:
+  config:
+    import: "configtree:/run/secrets/qa-local-mutation/"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration
+  datasource:
+    url: jdbc:mysql://mysql:3306/${qa-local-mutation.target.mysql-database}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul
+    username: ${mysql.app-username}
+    password: ${mysql.app-password}
+  jpa:
+    generate-ddl: false
+    hibernate.ddl-auto: validate
+    properties:
+      hibernate.hbm2ddl.auto: validate
+      jakarta.persistence.schema-generation.database.action: none
+  sql.init.mode: never
+  task.scheduling.enabled: false
+  data:
+    mongodb:
+      uri: mongodb://mongo:27017/booster_local_qa_r9b?connectTimeoutMS=1000
+      database: booster_local_qa_r9b
+      auto-index-creation: false
+  mail:
+    host: mailpit
+    port: 1025
+    username: qa-local@example.invalid
+    password: ""
+    properties.mail.smtp:
+      auth: false
+      ssl.enable: false
+
+aws:
+  access-key: ${s3mock.access-key}
+  secret-key: ${s3mock.secret-key}
+  region: us-east-1
+  s3-bucket: booster-local-qa-r9b
+
+app:
+  oauth2.enabled: false
+  cors.allowed-origins: https://proxy:8443
+
+backfill:
+  event-session-views: false
+  booth-session-views: false
+
+qa-local-mutation:
+  enabled: true
+  event-ownership:
+    manifest-hmac-key: ${qa-local-mutation.event-ownership.manifest-hmac-key}
+    run-manifest: /var/lib/booster-qa-local/manifest/event-ownership-run-manifest.json
+
+# S3AsyncConfig only needs this marker to select explicit inert test credentials.
+# The qa-mutation Spring profile itself is not active, so strict Target validation is never selected.
+qa-mutation:
+  enabled: true
+  s3:
+    endpoint: http://s3mock:9090
+    public-url: http://s3mock:9090/booster-local-qa-r9b
+    namespace-prefix: qa-local-r9b

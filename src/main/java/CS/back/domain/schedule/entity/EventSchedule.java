@@ -24,7 +24,7 @@ import lombok.NoArgsConstructor;
         name = "event_schedule",
         indexes = {
                 @Index(name = "idx_event_schedule_event", columnList = "event_id"),
-                @Index(name = "idx_event_schedule_start_time", columnList = "start_time"),
+                @Index(name = "idx_event_schedule_start_time", columnList = "startTime"),
         }
 )
 public class EventSchedule extends BaseEntity {

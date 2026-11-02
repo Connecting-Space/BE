@@ -24,6 +24,8 @@ import CS.back.domain.member.entity.Role;
 import CS.back.domain.member.repository.MemberRepository;
 import CS.back.global.S3.S3UploadUtil;
 import CS.back.global.S3.service.S3AsyncService;
+import CS.back.global.qa.MutationEventOwnershipService;
+import CS.back.global.qa.MutationEventRunContext;
 import CS.back.global.exception.ApiException;
 import CS.back.global.response.ErrorCode;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -34,8 +36,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -49,8 +49,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 @Slf4j
 public class EventServiceImpl implements EventService {
-    private static final Pattern S3_URL_PATTERN =
-            Pattern.compile("https://[^\\s\"'<>]+\\.amazonaws\\.com/[^\\s\"'<>]+");
 
     private final EventRepository eventRepository;
     private final EventRoleRepository eventRoleRepository;
@@ -65,6 +63,7 @@ public class EventServiceImpl implements EventService {
     private final S3AsyncService s3AsyncService;
     private final BoothCooldownViewSyncService boothCooldownViewSyncService;
     private final EventCooldownViewSyncService eventCooldownViewSyncService;
+    private final MutationEventOwnershipService mutationEventOwnershipService;
 
     @Override
     @Transactional
@@ -74,6 +73,9 @@ public class EventServiceImpl implements EventService {
                 .orElseThrow(() -> new ApiException(ErrorCode.MEMBER_NOT_FOUND));
 
         EventCreateRequestDto requestDto = objectMapper.readValue(eventData, EventCreateRequestDto.class);
+        // qa-mutation에서만 서버 파일 기반의 승인 Run Context가 필요하다. 일반 profile은 null을
+        // 반환하므로 기존 행사 생성 계약을 변경하지 않는다.
+        MutationEventRunContext mutationRun = mutationEventOwnershipService.requireApprovedImagelessEventRun(memberId, eventImages);
 
         // 이미지 업로드 — 키에 제목(한글 등) 미포함, S3 PutObject 400 방지
         String pathPrefix = "event_images/m-" + memberId;
@@ -87,6 +89,12 @@ public class EventServiceImpl implements EventService {
 
         event.addEventRole(er);
         eventRepository.save(event);
+        if (mutationRun != null) {
+            // IDENTITY event id와 @MapsId role 복합키를 확보하고 ownership INSERT의 unique
+            // constraint를 commit 전에 검사한다. 실패하면 이 @Transactional method 전체가 rollback된다.
+            eventRepository.flush();
+            mutationEventOwnershipService.recordCreatedEventAndOrganizer(mutationRun, event, er);
+        }
 
         return CompletableFuture.completedFuture(toResponseDtoWithCooldownViews(event));
     }
@@ -282,13 +290,13 @@ public class EventServiceImpl implements EventService {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId));
-
-        Set<Long> boothIdSet = collectLinkedBoothIds(event);
         // This method backs the anonymous public endpoint. Keep a private Event's
         // linked booth list indistinguishable from a missing Event.
         if (Boolean.FALSE.equals(event.getIsPublic())) {
             throw new ApiException(ErrorCode.EVENT_NOT_FOUND, "Event not found with id: " + eventId);
         }
+
+        Set<Long> boothIdSet = collectLinkedBoothIds(event);
 
         if (boothIdSet.isEmpty()) {
             return List.of();
@@ -336,17 +344,7 @@ public class EventServiceImpl implements EventService {
     }
 
     private List<String> extractS3Urls(String raw) {
-        if (raw == null || raw.isBlank()) return List.of();
-        Matcher matcher = S3_URL_PATTERN.matcher(raw);
-        Set<String> urls = new LinkedHashSet<>();
-        while (matcher.find()) {
-            String hit = matcher.group();
-            if (hit != null && !hit.isBlank()) {
-                urls.add(hit.trim());
-            }
-        }
-        return new ArrayList<>(urls);
+        return new ArrayList<>(new LinkedHashSet<>(s3AsyncService.extractManagedUrls(raw)));
     }
 
 }
-

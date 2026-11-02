@@ -52,8 +52,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -69,8 +67,6 @@ public class BoothServiceImpl implements BoothService {
     private static final int MAX_BOOTH_GALLERY_IMAGES = 20;
     private static final int MAX_LINK_LABEL_LENGTH = 80;
     private static final int MAX_LINK_URL_LENGTH = 2048;
-    private static final Pattern S3_URL_PATTERN =
-            Pattern.compile("https://[^\\s\"'<>]+\\.amazonaws\\.com/[^\\s\"'<>]+");
 
     private final BoothRepository boothRepository;
     private final BoothOwnerMemberRepository boothOwnerMemberRepository;
@@ -752,16 +748,7 @@ public class BoothServiceImpl implements BoothService {
     }
 
     private List<String> extractS3Urls(String raw) {
-        if (raw == null || raw.isBlank()) return List.of();
-        Matcher matcher = S3_URL_PATTERN.matcher(raw);
-        Set<String> urls = new LinkedHashSet<>();
-        while (matcher.find()) {
-            String hit = matcher.group();
-            if (hit != null && !hit.isBlank()) {
-                urls.add(hit.trim());
-            }
-        }
-        return new ArrayList<>(urls);
+        return new ArrayList<>(new LinkedHashSet<>(s3AsyncService.extractManagedUrls(raw)));
     }
 
     private boolean isPrimaryOwner(Long memberId, Booth booth) {

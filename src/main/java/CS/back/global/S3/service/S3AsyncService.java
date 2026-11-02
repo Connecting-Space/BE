@@ -6,14 +6,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
+import CS.back.global.S3.S3StoragePolicy;
+import CS.back.global.qa.MutationS3WriteAheadLedger;
+
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.*;
 
@@ -22,15 +26,23 @@ import software.amazon.awssdk.services.s3.model.*;
 public class S3AsyncService {
 
     private final S3AsyncClient s3AsyncClient;
-    private final Region region;
+    private final S3StoragePolicy storagePolicy;
+    private final String region;
+    private final MutationS3WriteAheadLedger writeAheadLedger;
 
     @Value("${aws.s3-bucket}")
     private String bucketName;
 
-    public S3AsyncService(S3AsyncClient s3AsyncClient,
-                          @Value("${aws.region}") String region) {
+    @Autowired
+    public S3AsyncService(S3AsyncClient s3AsyncClient, S3StoragePolicy storagePolicy, @Value("${aws.region}") String region, ObjectProvider<MutationS3WriteAheadLedger> writeAheadLedgers) {
+        this(s3AsyncClient, storagePolicy, region, writeAheadLedgers.getIfAvailable());
+    }
+
+    public S3AsyncService(S3AsyncClient s3AsyncClient, S3StoragePolicy storagePolicy, String region, MutationS3WriteAheadLedger writeAheadLedger) {
         this.s3AsyncClient = s3AsyncClient;
-        this.region = Region.of(region);
+        this.storagePolicy = storagePolicy;
+        this.region = region;
+        this.writeAheadLedger = writeAheadLedger;
     }
 
     /**
@@ -44,17 +56,37 @@ public class S3AsyncService {
             return failed;
         }
         String ct = StringUtils.hasText(contentType) ? contentType.trim() : "application/octet-stream";
+        String objectKey = storagePolicy.uploadKey(fileName);
         PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(bucketName)
-                .key(fileName)
+                .key(objectKey)
                 .contentType(ct)
                 .contentDisposition("inline")
+                // 모든 업로드 키는 timestamp + UUID로 버전이 바뀌므로 장기 캐시해도 안전하다.
+                .cacheControl("public, max-age=31536000, immutable")
                 .build();
+        if (writeAheadLedger != null) {
+            request = request.toBuilder().overrideConfiguration(configuration ->
+                    configuration.putHeader("If-None-Match", "*")).build();
+        }
+        final PutObjectRequest finalRequest = request;
+        AsyncRequestBody body = AsyncRequestBody.fromByteBuffer(ByteBuffer.wrap(fileData));
+        if (writeAheadLedger != null) {
+            try {
+                return writeAheadLedger.putAfterDurableRecord(bucketName, objectKey, () -> s3AsyncClient.putObject(finalRequest, body))
+                        .thenApply(resp -> storagePolicy.isQaE2e() ? storagePolicy.publicUrl(objectKey) : String.format("https://%s.s3.%s.amazonaws.com/%s", bucketName, region, objectKey))
+                        .exceptionally(this::uploadFailure);
+            } catch (RuntimeException rejected) {
+                CompletableFuture<String> failed = new CompletableFuture<>();
+                failed.completeExceptionally(rejected);
+                return failed;
+            }
+        }
 
-        return s3AsyncClient.putObject(request, AsyncRequestBody.fromByteBuffer(ByteBuffer.wrap(fileData)))
+        return s3AsyncClient.putObject(finalRequest, body)
                 .thenApply(resp -> {
                     if (resp.sdkHttpResponse().isSuccessful()) {
-                        return String.format("https://%s.s3.%s.amazonaws.com/%s", bucketName, region.id(), fileName);
+                        return storagePolicy.isQaE2e() ? storagePolicy.publicUrl(objectKey) : String.format("https://%s.s3.%s.amazonaws.com/%s", bucketName, region, objectKey);
                     } else {
                         throw new RuntimeException("S3 업로드 실패: " + resp.sdkHttpResponse().statusCode());
                     }
@@ -79,6 +111,13 @@ public class S3AsyncService {
                 });
     }
 
+    private String uploadFailure(Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        log.error("S3 PutObject 실패: {}", cause.getClass().getSimpleName());
+        String message = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
+        throw new RuntimeException("S3 업로드 중 오류 발생: " + message, cause);
+    }
+
     /**
      * 단일 파일 삭제 (비동기)
      */
@@ -86,11 +125,10 @@ public class S3AsyncService {
         if (keyOrUrl == null || keyOrUrl.isBlank()) {
             return CompletableFuture.completedFuture(null);
         }
-        String key =
-                keyOrUrl.contains(".amazonaws.com/") ? extractFileKey(keyOrUrl) : keyOrUrl.trim();
-        if (key == null || key.isBlank()) {
-            return CompletableFuture.completedFuture(null);
-        }
+        String key;
+        try { key = storagePolicy.keyFromUrlOrKey(keyOrUrl).orElse(null); }
+        catch (IllegalArgumentException rejected) { return CompletableFuture.failedFuture(rejected); }
+        if (key == null || key.isBlank()) return CompletableFuture.completedFuture(null);
         DeleteObjectRequest request = DeleteObjectRequest.builder()
                 .bucket(bucketName)
                 .key(key)
@@ -116,6 +154,8 @@ public class S3AsyncService {
                 .bucket(bucketName)
                 .delete(Delete.builder()
                         .objects(fileKeys.stream()
+                                .map(storagePolicy::keyFromUrlOrKey)
+                                .flatMap(java.util.Optional::stream)
                                 .map(key -> ObjectIdentifier.builder().key(key).build())
                                 .collect(Collectors.toList()))
                         .build())
@@ -140,9 +180,10 @@ public class S3AsyncService {
      * 특정 폴더 내 파일 목록 조회 (비동기)
      */
     public CompletableFuture<List<String>> listFilesInFolderAsync(String folderPath) {
+        String scopedPrefix = storagePolicy.uploadKey(folderPath);
         ListObjectsV2Request listRequest = ListObjectsV2Request.builder()
                 .bucket(bucketName)
-                .prefix(folderPath)
+                .prefix(scopedPrefix)
                 .build();
 
         return s3AsyncClient.listObjectsV2(listRequest)
@@ -175,8 +216,7 @@ public class S3AsyncService {
         CompletableFuture<Void> deleteFuture = CompletableFuture.completedFuture(null);
 
         if (existingFileUrl != null && !existingFileUrl.isBlank()) {
-            String oldKey = extractFileKey(existingFileUrl);
-            deleteFuture = deleteFile(oldKey);
+            deleteFuture = deleteFile(existingFileUrl);
         }
 
         return deleteFuture.thenCompose(v ->
@@ -185,9 +225,11 @@ public class S3AsyncService {
     }
 
     public String extractFileKey(String imageUrl) {
-        if (imageUrl == null || !imageUrl.contains(".amazonaws.com/")) {
-            return imageUrl != null ? imageUrl.trim() : null;
-        }
-        return imageUrl.substring(imageUrl.indexOf(".amazonaws.com/") + ".amazonaws.com/".length());
+        return storagePolicy.keyFromUrlOrKey(imageUrl).orElse(null);
     }
+
+    public List<String> extractManagedUrls(String raw) {
+        return storagePolicy.managedUrlsIn(raw);
+    }
+
 }

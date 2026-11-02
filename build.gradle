@@ -14,6 +14,10 @@ java {
 	}
 }
 
+springBoot {
+	mainClass.set('CS.back.BackApplication')
+}
+
 configurations {
 	compileOnly {
 		extendsFrom annotationProcessor
@@ -62,4 +66,45 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+// Spring Boot를 기동하지 않는 QA 전용 Hibernate DDL exporter. JDBC URL과 DataSource를 제공하지 않는다.
+tasks.register('qaE2eExportSchema', JavaExec) {
+    group = 'verification'
+    description = 'Exports create-only QA MySQL DDL from Hibernate mappings without JDBC.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'CS.back.qa.schema.QaE2eSchemaExporter'
+    dependsOn tasks.named('classes')
+    if (project.hasProperty('qaSchemaOutput')) args project.property('qaSchemaOutput')
+}
+
+// Classes plus runtime jars for a direct java launch. This task does not open a database
+// and does not invoke the packaged application main.
+tasks.register('stageQaMutationSchemaValidator', Sync) {
+    group = 'verification'
+    description = 'Stages the standalone mutation schema validator classpath without running it.'
+    dependsOn tasks.named('classes')
+    into layout.buildDirectory.dir('qa-mutation-schema-validator')
+    from(sourceSets.main.output) {
+        into 'classes'
+        exclude 'CS/back/BackApplication.class'
+        exclude 'application*.yml'
+        exclude 'application*.yaml'
+        exclude 'application*.properties'
+    }
+    from({ sourceSets.main.runtimeClasspath.files.findAll { File file -> file.isFile() && file.name.endsWith('.jar') } }) {
+        into 'libs'
+    }
+}
+
+// E.8-AZ-R: 테스트 전용 Spring/JPA 원자성 runner의 실행 classpath를 준비한다.
+// 이 task는 DB를 열거나 애플리케이션 main을 실행하지 않는다.
+tasks.register('stageQaMutationSpringAtomicityRunner', Sync) {
+    group = 'verification'
+    description = 'Stages the test-only qa-mutation Spring/JPA atomicity runner classpath without running it.'
+    dependsOn tasks.named('testClasses')
+    into layout.buildDirectory.dir('qa-mutation-spring-atomicity-runner')
+    from(sourceSets.main.output) { into 'classes/main' }
+    from(sourceSets.test.output) { into 'classes/test' }
+    from({ sourceSets.test.runtimeClasspath.files.findAll { File file -> file.isFile() && file.name.endsWith('.jar') } }) { into 'libs' }
 }
