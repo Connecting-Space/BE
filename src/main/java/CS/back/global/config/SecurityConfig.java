@@ -82,7 +82,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                        .requestMatchers("/api/auth/logout").authenticated()
+                        // access token이 만료돼도 브라우저가 인증 쿠키를 삭제할 수 있어야 한다.
+                        // 상태 변경 요청이므로 CookieBackedCsrfMatcher의 CSRF 검증은 계속 적용된다.
+                        .requestMatchers("/api/auth/logout").permitAll()
                         .requestMatchers("/api/auth/refresh").permitAll()
                         .requestMatchers("/api/auth/social/complete-signup").permitAll()
                         .requestMatchers("/api/members/check-email").permitAll()
