@@ -25,13 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -67,11 +65,11 @@ public class AuthController {
     private long authCookieRefreshMaxAge;
 
     @GetMapping("/csrf")
-    public ResponseEntity<ApiResponse<CsrfTokenResponse>> csrf(HttpServletRequest request) {
-        Object attribute = request.getAttribute(CsrfToken.class.getName());
-        if (!(attribute instanceof CsrfToken csrfToken)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
+    public ResponseEntity<ApiResponse<CsrfTokenResponse>> csrf(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        // Deferred token을 실제로 생성해야 CookieCsrfTokenRepository가 XSRF-TOKEN 쿠키를 응답에 저장한다.
+        CsrfToken csrfToken = csrfTokenRepository.loadDeferredToken(request, response).get();
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.onSuccess(new CsrfTokenResponse(csrfToken.getHeaderName(), csrfToken.getToken())));

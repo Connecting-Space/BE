@@ -18,10 +18,38 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.DeferredCsrfToken;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class AuthControllerLogoutTest {
+
+    @Test
+    void csrfEndpointForcesDeferredTokenCreationSoTheCookieCanBeSaved() {
+        CsrfTokenRepository csrfTokenRepository = mock(CsrfTokenRepository.class);
+        DeferredCsrfToken deferredToken = mock(DeferredCsrfToken.class);
+        CsrfToken csrfToken = mock(CsrfToken.class);
+        AuthController controller = new AuthController(
+                mock(AuthService.class),
+                mock(AnalyticsLogService.class),
+                mock(JwtTokenProvider.class),
+                mock(MemberService.class),
+                mock(RateLimitGuard.class),
+                csrfTokenRepository);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/csrf");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(csrfTokenRepository.loadDeferredToken(same(request), same(response))).thenReturn(deferredToken);
+        when(deferredToken.get()).thenReturn(csrfToken);
+        when(csrfToken.getHeaderName()).thenReturn("X-XSRF-TOKEN");
+        when(csrfToken.getToken()).thenReturn("csrf-token");
+
+        var result = controller.csrf(request, response);
+
+        assertThat(result.getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(result.getBody().getData().token()).isEqualTo("csrf-token");
+        verify(deferredToken).get();
+    }
 
     @Test
     void logoutWithoutAuthenticationStillExpiresAllAuthenticationCookies() {
