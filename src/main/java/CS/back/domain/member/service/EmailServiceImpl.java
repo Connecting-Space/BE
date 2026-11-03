@@ -1,10 +1,13 @@
 package CS.back.domain.member.service;
 
+import CS.back.global.exception.ApiException;
+import CS.back.global.response.ErrorCode;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -61,9 +64,11 @@ public class EmailServiceImpl implements EmailService {
             helper.setText(htmlContent, true);
             mailSender.send(message);
             log.info("임시 비밀번호 발송 완료: {}", email);
-        } catch (MessagingException e) {
+        } catch (MailException | MessagingException e) {
             log.error("임시 비밀번호 발송 실패: {}", email, e);
-            throw new RuntimeException("이메일 발송에 실패했습니다.", e);
+            throw new ApiException(
+                    ErrorCode.INTERNAL_SERVER_ERROR,
+                    "이메일을 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         }
     }
 
@@ -109,9 +114,11 @@ public class EmailServiceImpl implements EmailService {
             helper.setText(htmlContent, true);
             mailSender.send(message);
             log.info("인증번호 발송 완료: {}", email);
-        } catch (MessagingException e) {
+        } catch (MailException | MessagingException e) {
             log.error("인증번호 발송 실패: {}", email, e);
-            throw new RuntimeException("이메일 발송에 실패했습니다.", e);
+            throw new ApiException(
+                    ErrorCode.INTERNAL_SERVER_ERROR,
+                    "인증 메일을 발송하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         }
     }
 }
