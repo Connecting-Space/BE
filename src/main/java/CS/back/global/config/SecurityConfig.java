@@ -3,10 +3,12 @@ package CS.back.global.config;
 import CS.back.global.oauth.KakaoPromptOAuth2AuthorizationRequestResolver;
 import CS.back.global.oauth.OAuth2LoginFailureHandler;
 import CS.back.global.oauth.OAuth2LoginSuccessHandler;
+import CS.back.global.security.CookieBackedCsrfMatcher;
 import CS.back.global.security.JwtAuthenticationEntryPoint;
 import CS.back.global.security.JwtTokenProvider;
 import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,6 +20,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -33,6 +38,26 @@ public class SecurityConfig {
     private final OAuth2LoginFailureHandler oauth2LoginFailureHandler;
     private final CS.back.global.security.ratelimit.RateLimitFilter rateLimitFilter;
 
+    @Value("${auth.cookie.secure:true}")
+    private boolean authCookieSecure;
+
+    @Value("${auth.cookie.sameSite:None}")
+    private String authCookieSameSite;
+
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
+        repository.setCookieHttpOnly(true);
+        repository.setCookiePath("/");
+        repository.setSecure(authCookieSecure);
+        repository.setCookieCustomizer(builder -> builder
+                .httpOnly(true)
+                .secure(authCookieSecure)
+                .sameSite(authCookieSameSite)
+                .path("/"));
+        return repository;
+    }
+
     @Bean
     public OAuth2AuthorizationRequestResolver oauth2AuthorizationRequestResolver(
             ClientRegistrationRepository clientRegistrationRepository) {
@@ -42,10 +67,14 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            OAuth2AuthorizationRequestResolver oauth2AuthorizationRequestResolver) throws Exception {
+            OAuth2AuthorizationRequestResolver oauth2AuthorizationRequestResolver,
+            CsrfTokenRepository csrfTokenRepository) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler())
+                        .requireCsrfProtectionMatcher(new CookieBackedCsrfMatcher()))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS)
                 )
@@ -63,6 +92,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/members/email-verification/send").permitAll()
                         .requestMatchers("/api/members/email-verification/verify").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers("/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events/*/roles/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/*/roles/member-lookup").authenticated()
@@ -156,7 +186,13 @@ public class SecurityConfig {
         ));
 
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setAllowedHeaders(Arrays.asList(
+                "Accept",
+                "Accept-Language",
+                "Authorization",
+                "Content-Type",
+                "X-XSRF-TOKEN",
+                "X-Visitor-Id"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
