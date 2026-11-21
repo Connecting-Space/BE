@@ -8,6 +8,7 @@ import CS.back.domain.evaluation.repository.EvaluationItemRepository;
 import CS.back.domain.evaluation.repository.EvaluationRepository;
 import CS.back.domain.evaluation.repository.EvaluationTemplateRepository;
 import CS.back.domain.event.repository.BoothSlotInviteTokenRepository;
+import CS.back.domain.event.repository.BoothClaimInviteTokenRepository;
 import CS.back.domain.event.repository.EventBoothSlotAssignmentRepository;
 import CS.back.domain.event.repository.EventParticipationRequestRepository;
 import CS.back.domain.event.repository.EventRepository;
@@ -37,6 +38,7 @@ public class EventCascadeDeleteService {
     private final EventParticipationRequestRepository participationRequestRepository;
     private final EventBoothSlotAssignmentRepository boothSlotAssignmentRepository;
     private final BoothSlotInviteTokenRepository boothSlotInviteTokenRepository;
+    private final BoothClaimInviteTokenRepository boothClaimInviteTokenRepository;
     private final EventRoleRepository eventRoleRepository;
     private final EventLikeRepository eventLikeRepository;
     private final EventBookmarkRepository eventBookmarkRepository;
@@ -64,6 +66,8 @@ public class EventCascadeDeleteService {
         participationRequestRepository.deleteAll(participationRequestRepository.findByEvent_Id(eventId));
         boothSlotAssignmentRepository.deleteAll(boothSlotAssignmentRepository.findByEvent_Id(eventId));
         boothSlotInviteTokenRepository.deleteAll(boothSlotInviteTokenRepository.findByEvent_Id(eventId));
+        // booth_claim_invite_token.event_id FK가 event 삭제를 막지 않도록 선행 삭제한다.
+        boothClaimInviteTokenRepository.deleteByEvent_Id(eventId);
 
         eventRoleRepository.deleteByEvent_Id(eventId);
         eventBookmarkRepository.deleteByEvent_Id(eventId);

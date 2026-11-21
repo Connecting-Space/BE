@@ -22,5 +22,8 @@ public interface BoothClaimInviteTokenRepository extends JpaRepository<BoothClai
 
     List<BoothClaimInviteToken> findByBooth_IdAndInviteTypeAndUsedAtIsNullAndRevokedAtIsNull(
             Long boothId, BoothClaimInviteType inviteType);
+
+    /** 이벤트 삭제 전에 남아 있는 소유권·공동 소유자 초대 토큰을 제거한다. */
+    long deleteByEvent_Id(Long eventId);
 }
 
