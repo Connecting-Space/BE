@@ -14,6 +14,12 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "401", "인증이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "403", "금지된 요청입니다."),
 
+    ANALYTICS_QUEUE_FULL(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "ANALYTICS5031",
+            "조회 기록 처리량이 초과되었습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4091", "이미 존재하는 이메일입니다."),
     SIGNUP_DISABLED(HttpStatus.FORBIDDEN, "USER4031", "회원가입이 일시적으로 제한되어 있습니다."),
     SIGNUP_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "USER4001", "가입할 수 없는 계정입니다."),
