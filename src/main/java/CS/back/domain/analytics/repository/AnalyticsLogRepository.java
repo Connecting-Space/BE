@@ -89,6 +89,22 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("since") java.time.LocalDateTime since);
 
     @Query("""
+    select l
+    from AnalyticsLog l
+    where l.boothId = :boothId
+      and l.actionType = :actionType
+      and l.createdAt >= :since
+      and l.actorKey in :actorKeys
+    order by l.createdAt asc, l.id asc
+""")
+    List<AnalyticsLog> findViewLogsByBoothActorsSince(
+            @Param("boothId") Long boothId,
+            @Param("actorKeys") Collection<String> actorKeys,
+            @Param("actionType") AnalyticsActionType actionType,
+            @Param("since") LocalDateTime since
+    );
+
+    @Query("""
         select distinct l.boothId
         from AnalyticsLog l
         where l.boothId in :boothIds
@@ -122,6 +138,22 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("actorKey") String actorKey,
             @Param("actionTypes") Collection<AnalyticsActionType> actionTypes,
             @Param("since") LocalDateTime since);
+
+    @Query("""
+    select l
+    from AnalyticsLog l
+    where l.eventId = :eventId
+      and l.actionType in :actionTypes
+      and l.createdAt >= :since
+      and l.actorKey in :actorKeys
+    order by l.createdAt asc, l.id asc
+""")
+    List<AnalyticsLog> findViewLogsByEventActorsSince(
+            @Param("eventId") Long eventId,
+            @Param("actorKeys") Collection<String> actorKeys,
+            @Param("actionTypes") Collection<AnalyticsActionType> actionTypes,
+            @Param("since") LocalDateTime since
+    );
 
     @Query("""
         select l

@@ -10,8 +10,8 @@ import CS.back.domain.booth.service.BoothSessionViewService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.service.EventSessionViewService;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,16 +39,13 @@ public class AnalyticsTrackBatchProcessor {
             logs.add(toEntity(command));
         }
 
+        // 1. Analytics 로그 저장
         List<AnalyticsLog> saved = analyticsLogRepository.saveAll(logs);
 
-        Map<Long, Integer> boothViewCounts = new HashMap<>();
-        Map<Long, Integer> eventViewCounts = new HashMap<>();
+        Map<Long, Integer> boothViewCounts = new LinkedHashMap<>();
+        Map<Long, Integer> eventViewCounts = new LinkedHashMap<>();
 
-        // 신규 세션 증가량 합산용 Map
-        Map<Long, Integer> boothSessionCounts = new HashMap<>();
-        Map<Long, Integer> eventSessionCounts = new HashMap<>();
-
-        // 1. 대상별 일반 조회수 합산
+        // 2. 대상별 일반 조회수 합산
         for (AnalyticsLog log : saved) {
 
             if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
@@ -68,7 +65,7 @@ public class AnalyticsTrackBatchProcessor {
             }
         }
 
-        // 2. 일반 조회수 반영 및 신규 세션 증가량 합산
+        // 3. 일반 카운트 일괄 UPDATE
         for (AnalyticsLog log : saved) {
 
             if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
@@ -80,13 +77,6 @@ public class AnalyticsTrackBatchProcessor {
                 if (delta != null) {
                     boothRepository.increaseViewAndVisitorsCount(
                             boothId, delta
-                    );
-                }
-
-                // 즉시 UPDATE하지 않고 증가량만 합산
-                if (boothSessionViewService.isNewBoothSession(log)) {
-                    boothSessionCounts.merge(
-                            boothId, 1, Integer::sum
                     );
                 }
             }
@@ -103,17 +93,16 @@ public class AnalyticsTrackBatchProcessor {
                     );
                 }
             }
-
-            if (log.getEventId() != null
-                    && eventSessionViewService.isNewEventSession(log)) {
-
-                eventSessionCounts.merge(
-                        log.getEventId(), 1, Integer::sum
-                );
-            }
         }
 
-        // 3. 부스 세션 카운트 일괄 UPDATE
+        // 4. 배치 단위 세션 일괄 SELECT 및 증가량 집계
+        Map<Long, Integer> boothSessionCounts =
+                boothSessionViewService.countNewBoothSessions(saved);
+
+        Map<Long, Integer> eventSessionCounts =
+                eventSessionViewService.countNewEventSessions(saved);
+
+        // 5. 부스 세션 카운트 일괄 UPDATE
         for (Map.Entry<Long, Integer> entry
                 : boothSessionCounts.entrySet()) {
 
@@ -123,7 +112,7 @@ public class AnalyticsTrackBatchProcessor {
             );
         }
 
-        // 4. 이벤트 세션 카운트 일괄 UPDATE
+        // 6. 이벤트 세션 카운트 일괄 UPDATE
         for (Map.Entry<Long, Integer> entry
                 : eventSessionCounts.entrySet()) {
 
