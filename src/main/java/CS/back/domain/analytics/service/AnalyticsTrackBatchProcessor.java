@@ -44,23 +44,31 @@ public class AnalyticsTrackBatchProcessor {
         Map<Long, Integer> boothViewCounts = new HashMap<>();
         Map<Long, Integer> eventViewCounts = new HashMap<>();
 
-        // 1. 배치 내 대상별 조회수 합산
+        // 신규 세션 증가량 합산용 Map
+        Map<Long, Integer> boothSessionCounts = new HashMap<>();
+        Map<Long, Integer> eventSessionCounts = new HashMap<>();
+
+        // 1. 대상별 일반 조회수 합산
         for (AnalyticsLog log : saved) {
 
             if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
                     && log.getBoothId() != null) {
 
-                boothViewCounts.merge(log.getBoothId(), 1, Integer::sum);
+                boothViewCounts.merge(
+                        log.getBoothId(), 1, Integer::sum
+                );
             }
 
             if (log.getActionType() == AnalyticsActionType.EVENT_VIEW
                     && log.getEventId() != null) {
 
-                eventViewCounts.merge(log.getEventId(), 1, Integer::sum);
+                eventViewCounts.merge(
+                        log.getEventId(), 1, Integer::sum
+                );
             }
         }
 
-        // 2. 대상별 일반 카운트 일괄 반영 및 기존 세션 처리
+        // 2. 일반 조회수 반영 및 신규 세션 증가량 합산
         for (AnalyticsLog log : saved) {
 
             if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
@@ -75,7 +83,12 @@ public class AnalyticsTrackBatchProcessor {
                     );
                 }
 
-                boothSessionViewService.recordBoothViewIfNewSession(log);
+                // 즉시 UPDATE하지 않고 증가량만 합산
+                if (boothSessionViewService.isNewBoothSession(log)) {
+                    boothSessionCounts.merge(
+                            boothId, 1, Integer::sum
+                    );
+                }
             }
 
             if (log.getActionType() == AnalyticsActionType.EVENT_VIEW
@@ -85,18 +98,45 @@ public class AnalyticsTrackBatchProcessor {
                 Integer delta = eventViewCounts.remove(eventId);
 
                 if (delta != null) {
-                    eventRepository.increaseViewCount(eventId, delta);
+                    eventRepository.increaseViewCount(
+                            eventId, delta
+                    );
                 }
             }
 
-            if (log.getEventId() != null) {
-                eventSessionViewService.recordEventViewIfNewSession(log);
+            if (log.getEventId() != null
+                    && eventSessionViewService.isNewEventSession(log)) {
+
+                eventSessionCounts.merge(
+                        log.getEventId(), 1, Integer::sum
+                );
             }
+        }
+
+        // 3. 부스 세션 카운트 일괄 UPDATE
+        for (Map.Entry<Long, Integer> entry
+                : boothSessionCounts.entrySet()) {
+
+            boothRepository.increaseCooldownViewCount(
+                    entry.getKey(),
+                    entry.getValue()
+            );
+        }
+
+        // 4. 이벤트 세션 카운트 일괄 UPDATE
+        for (Map.Entry<Long, Integer> entry
+                : eventSessionCounts.entrySet()) {
+
+            eventRepository.increaseCooldownViewCount(
+                    entry.getKey(),
+                    entry.getValue()
+            );
         }
     }
 
     private AnalyticsLog toEntity(AnalyticsTrackCommand command) {
         AnalyticsLog log = new AnalyticsLog();
+
         log.setEventId(command.eventId());
         log.setBoothId(command.boothId());
         log.setMemberId(command.memberId());
@@ -105,7 +145,13 @@ public class AnalyticsTrackBatchProcessor {
         log.setTargetKey(normalize(command.targetKey()));
         log.setActorKey(command.actorKey());
         log.setClientIp(normalize(command.clientIp()));
-        log.setDeviceType(command.deviceType() != null ? command.deviceType() : AnalyticsDeviceType.UNKNOWN);
+
+        log.setDeviceType(
+                command.deviceType() != null
+                        ? command.deviceType()
+                        : AnalyticsDeviceType.UNKNOWN
+        );
+
         return log;
     }
 
@@ -113,7 +159,9 @@ public class AnalyticsTrackBatchProcessor {
         if (value == null) {
             return null;
         }
+
         String trimmed = value.trim();
+
         return trimmed.isEmpty() ? null : trimmed;
     }
 }

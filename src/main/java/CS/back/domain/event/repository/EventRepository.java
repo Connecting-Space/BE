@@ -92,6 +92,18 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
+    update Event e
+    set e.cooldownViewCount = coalesce(e.cooldownViewCount, 0) + :delta
+    where e.id = :eventId
+      and e.cooldownViewCountBackfilled = true
+""")
+    int increaseCooldownViewCount(
+            @Param("eventId") Long eventId,
+            @Param("delta") int delta
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
         update Event e
         set e.cooldownViewCount = :count,
             e.cooldownViewCountBackfilled = true

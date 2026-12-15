@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** EVENT/BOOTH/BOARD 조회 analytics 저장 시 세션 카운트를 event.cooldown_view_count에 증분 반영 */
 @Service
 @RequiredArgsConstructor
 public class EventSessionViewService {
@@ -21,7 +20,8 @@ public class EventSessionViewService {
             List.of(
                     AnalyticsActionType.EVENT_VIEW,
                     AnalyticsActionType.BOOTH_VIEW,
-                    AnalyticsActionType.BOARD_VIEW);
+                    AnalyticsActionType.BOARD_VIEW
+            );
 
     private final AnalyticsLogRepository analyticsLogRepository;
     private final EventRepository eventRepository;
@@ -29,36 +29,52 @@ public class EventSessionViewService {
 
     @Transactional
     public void recordEventViewIfNewSession(AnalyticsLog newLog) {
+        if (isNewEventSession(newLog)) {
+            eventRepository.incrementCooldownViewCount(newLog.getEventId());
+        }
+    }
+
+    @Transactional
+    public boolean isNewEventSession(AnalyticsLog newLog) {
         if (newLog == null
                 || newLog.getEventId() == null
                 || newLog.getCreatedAt() == null
                 || !isEventViewAction(newLog.getActionType())) {
-            return;
+            return false;
         }
 
         String actorKey = newLog.getActorKey();
+
         if (actorKey == null || actorKey.isBlank()) {
-            return;
+            return false;
         }
 
-        LocalDateTime since =
-                newLog.getCreatedAt().minusMinutes(AnalyticsSessionAggregator.VISITOR_SESSION_TIMEOUT_MINUTES);
-        List<AnalyticsLog> window =
-                new ArrayList<>(
-                        analyticsLogRepository.findViewLogsByEventActorSince(
-                                newLog.getEventId(), actorKey, EVENT_VIEW_ACTIONS, since));
+        LocalDateTime since = newLog.getCreatedAt()
+                .minusMinutes(
+                        AnalyticsSessionAggregator.VISITOR_SESSION_TIMEOUT_MINUTES
+                );
 
-        List<AnalyticsLog> before =
-                window.stream().filter(log -> !newLog.getId().equals(log.getId())).toList();
+        List<AnalyticsLog> window = new ArrayList<>(
+                analyticsLogRepository.findViewLogsByEventActorSince(
+                        newLog.getEventId(),
+                        actorKey,
+                        EVENT_VIEW_ACTIONS,
+                        since
+                )
+        );
+
+        List<AnalyticsLog> before = window.stream()
+                .filter(log -> !newLog.getId().equals(log.getId()))
+                .toList();
+
         long sessionsBefore = sessionAggregator.countVisitorSessions(before);
 
         List<AnalyticsLog> withNew = new ArrayList<>(before);
         withNew.add(newLog);
+
         long sessionsAfter = sessionAggregator.countVisitorSessions(withNew);
 
-        if (sessionsAfter > sessionsBefore) {
-            eventRepository.incrementCooldownViewCount(newLog.getEventId());
-        }
+        return sessionsAfter > sessionsBefore;
     }
 
     private boolean isEventViewAction(AnalyticsActionType actionType) {

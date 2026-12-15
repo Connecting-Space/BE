@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** BOOTH_VIEW analytics 저장 시 세션 카운트를 booth.cooldown_view_count에 증분 반영 */
 @Service
 @RequiredArgsConstructor
 public class BoothSessionViewService {
@@ -23,35 +22,51 @@ public class BoothSessionViewService {
 
     @Transactional
     public void recordBoothViewIfNewSession(AnalyticsLog newLog) {
+        if (isNewBoothSession(newLog)) {
+            boothRepository.incrementCooldownViewCount(newLog.getBoothId());
+        }
+    }
+
+    @Transactional
+    public boolean isNewBoothSession(AnalyticsLog newLog) {
         if (newLog == null
                 || newLog.getActionType() != AnalyticsActionType.BOOTH_VIEW
                 || newLog.getBoothId() == null
                 || newLog.getCreatedAt() == null) {
-            return;
+            return false;
         }
 
         String actorKey = newLog.getActorKey();
+
         if (actorKey == null || actorKey.isBlank()) {
-            return;
+            return false;
         }
 
-        LocalDateTime since =
-                newLog.getCreatedAt().minusMinutes(AnalyticsSessionAggregator.VISITOR_SESSION_TIMEOUT_MINUTES);
-        List<AnalyticsLog> window =
-                new ArrayList<>(
-                        analyticsLogRepository.findViewLogsByBoothActorSince(
-                                newLog.getBoothId(), actorKey, AnalyticsActionType.BOOTH_VIEW, since));
+        LocalDateTime since = newLog.getCreatedAt()
+                .minusMinutes(
+                        AnalyticsSessionAggregator.VISITOR_SESSION_TIMEOUT_MINUTES
+                );
 
-        List<AnalyticsLog> before =
-                window.stream().filter(log -> !newLog.getId().equals(log.getId())).toList();
+        List<AnalyticsLog> window = new ArrayList<>(
+                analyticsLogRepository.findViewLogsByBoothActorSince(
+                        newLog.getBoothId(),
+                        actorKey,
+                        AnalyticsActionType.BOOTH_VIEW,
+                        since
+                )
+        );
+
+        List<AnalyticsLog> before = window.stream()
+                .filter(log -> !newLog.getId().equals(log.getId()))
+                .toList();
+
         long sessionsBefore = sessionAggregator.countVisitorSessions(before);
 
         List<AnalyticsLog> withNew = new ArrayList<>(before);
         withNew.add(newLog);
+
         long sessionsAfter = sessionAggregator.countVisitorSessions(withNew);
 
-        if (sessionsAfter > sessionsBefore) {
-            boothRepository.incrementCooldownViewCount(newLog.getBoothId());
-        }
+        return sessionsAfter > sessionsBefore;
     }
 }

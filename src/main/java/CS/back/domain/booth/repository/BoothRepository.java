@@ -191,6 +191,17 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
+    update Booth b
+    set b.cooldownViewCount = coalesce(b.cooldownViewCount, 0) + :delta
+    where b.id = :boothId
+""")
+    int increaseCooldownViewCount(
+            @Param("boothId") Long boothId,
+            @Param("delta") int delta
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
         update Booth b
         set b.viewCount = coalesce(b.viewCount, 0) + 1
         where b.id = :boothId
