@@ -11,6 +11,8 @@ import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.service.EventSessionViewService;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,20 +34,61 @@ public class AnalyticsTrackBatchProcessor {
         }
 
         List<AnalyticsLog> logs = new ArrayList<>(commands.size());
+
         for (AnalyticsTrackCommand command : commands) {
             logs.add(toEntity(command));
         }
 
         List<AnalyticsLog> saved = analyticsLogRepository.saveAll(logs);
+
+        Map<Long, Integer> boothViewCounts = new HashMap<>();
+        Map<Long, Integer> eventViewCounts = new HashMap<>();
+
+        // 1. 배치 내 대상별 조회수 합산
         for (AnalyticsLog log : saved) {
-            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW && log.getBoothId() != null) {
-                boothRepository.incrementViewCount(log.getBoothId());
-                boothRepository.increaseVisitorsCount(log.getBoothId());
+
+            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
+                    && log.getBoothId() != null) {
+
+                boothViewCounts.merge(log.getBoothId(), 1, Integer::sum);
+            }
+
+            if (log.getActionType() == AnalyticsActionType.EVENT_VIEW
+                    && log.getEventId() != null) {
+
+                eventViewCounts.merge(log.getEventId(), 1, Integer::sum);
+            }
+        }
+
+        // 2. 대상별 일반 카운트 일괄 반영 및 기존 세션 처리
+        for (AnalyticsLog log : saved) {
+
+            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
+                    && log.getBoothId() != null) {
+
+                Long boothId = log.getBoothId();
+                Integer delta = boothViewCounts.remove(boothId);
+
+                if (delta != null) {
+                    boothRepository.increaseViewAndVisitorsCount(
+                            boothId, delta
+                    );
+                }
+
                 boothSessionViewService.recordBoothViewIfNewSession(log);
             }
-            if (log.getActionType() == AnalyticsActionType.EVENT_VIEW && log.getEventId() != null) {
-                eventRepository.incrementViewCount(log.getEventId());
+
+            if (log.getActionType() == AnalyticsActionType.EVENT_VIEW
+                    && log.getEventId() != null) {
+
+                Long eventId = log.getEventId();
+                Integer delta = eventViewCounts.remove(eventId);
+
+                if (delta != null) {
+                    eventRepository.increaseViewCount(eventId, delta);
+                }
             }
+
             if (log.getEventId() != null) {
                 eventSessionViewService.recordEventViewIfNewSession(log);
             }
