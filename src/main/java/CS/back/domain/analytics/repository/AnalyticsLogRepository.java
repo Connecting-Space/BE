@@ -105,6 +105,20 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
     );
 
     @Query("""
+    select l
+    from AnalyticsLog l
+    where l.boothId = :boothId
+      and l.actionType = :actionType
+      and l.actorKey in :actorKeys
+    order by l.createdAt asc, l.id asc
+""")
+    List<AnalyticsLog> findViewLogsByBoothActors(
+            @Param("boothId") Long boothId,
+            @Param("actorKeys") Collection<String> actorKeys,
+            @Param("actionType") AnalyticsActionType actionType
+    );
+
+    @Query("""
         select distinct l.boothId
         from AnalyticsLog l
         where l.boothId in :boothIds
@@ -153,6 +167,20 @@ public interface AnalyticsLogRepository extends JpaRepository<AnalyticsLog, Long
             @Param("actorKeys") Collection<String> actorKeys,
             @Param("actionTypes") Collection<AnalyticsActionType> actionTypes,
             @Param("since") LocalDateTime since
+    );
+
+    @Query("""
+    select l
+    from AnalyticsLog l
+    where l.eventId = :eventId
+      and l.actionType in :actionTypes
+      and l.actorKey in :actorKeys
+    order by l.createdAt asc, l.id asc
+""")
+    List<AnalyticsLog> findViewLogsByEventActors(
+            @Param("eventId") Long eventId,
+            @Param("actorKeys") Collection<String> actorKeys,
+            @Param("actionTypes") Collection<AnalyticsActionType> actionTypes
     );
 
     @Query("""

@@ -61,7 +61,6 @@ public class BoothSessionViewService {
         return isNewSessionFromWindow(newLog, window);
     }
 
-    // 신규: 배치 단위 세션 조회 및 증가량 계산
     @Transactional
     public Map<Long, Integer> countNewBoothSessions(
             List<AnalyticsLog> logs
@@ -74,7 +73,8 @@ public class BoothSessionViewService {
         }
 
         // 1. 부스 ID별 배치 로그 분류
-        Map<Long, List<AnalyticsLog>> logsByBooth = new LinkedHashMap<>();
+        Map<Long, List<AnalyticsLog>> logsByBooth =
+                new LinkedHashMap<>();
 
         for (AnalyticsLog log : logs) {
 
@@ -90,120 +90,67 @@ public class BoothSessionViewService {
                     .add(log);
         }
 
-        // 2. 부스별 처리
+        // 2. 부스별 세션 증가량 계산
         for (Map.Entry<Long, List<AnalyticsLog>> entry
                 : logsByBooth.entrySet()) {
 
             Long boothId = entry.getKey();
             List<AnalyticsLog> boothLogs = entry.getValue();
 
+            // 현재 배치의 방문자 식별자 수집
             Set<String> actorKeys = boothLogs.stream()
                     .map(AnalyticsLog::getActorKey)
                     .collect(Collectors.toSet());
 
-            // DB와 Java의 문자열 비교 차이에 대비
-            if (actorKeys.stream().anyMatch(
-                    key -> !BATCH_ACTOR_KEY.matcher(key).matches()
-            )) {
-                countIndividually(boothLogs, result);
-                continue;
-            }
+            // 현재 배치에 포함된 로그 ID 수집
+            Set<Long> batchLogIds = boothLogs.stream()
+                    .map(AnalyticsLog::getId)
+                    .collect(Collectors.toSet());
 
-            LocalDateTime since = boothLogs.stream()
-                    .map(AnalyticsLog::getCreatedAt)
-                    .min(LocalDateTime::compareTo)
-                    .orElseThrow()
-                    .minusMinutes(
-                            AnalyticsSessionAggregator.VISITOR_SESSION_TIMEOUT_MINUTES
-                    );
-
-            // 3. 여러 방문자의 기록을 한 번에 조회
             List<AnalyticsLog> window =
-                    analyticsLogRepository.findViewLogsByBoothActorsSince(
+                    analyticsLogRepository.findViewLogsByBoothActors(
                             boothId,
                             actorKeys,
-                            AnalyticsActionType.BOOTH_VIEW,
-                            since
+                            AnalyticsActionType.BOOTH_VIEW
                     );
 
-            // SQL 문자열 비교 결과가 Java의 키와 다르면
-            // 기존 개별 조회 방식으로 처리
-            if (window.stream().anyMatch(
-                    log -> !actorKeys.contains(log.getActorKey())
-            )) {
-                countIndividually(boothLogs, result);
-                continue;
-            }
+            // Java의 actorKey 비교 기준으로 조회 대상 제한
+            List<AnalyticsLog> after = window.stream()
+                    .filter(log ->
+                            actorKeys.contains(log.getActorKey())
+                    )
+                    .toList();
 
-            // 4. 조회된 기록을 방문자별로 분류
-            Map<String, List<AnalyticsLog>> historyByActor =
-                    new HashMap<>();
+            // 4. 현재 배치 전체를 제외한 기존 기록
+            List<AnalyticsLog> before = after.stream()
+                    .filter(log ->
+                            !batchLogIds.contains(log.getId())
+                    )
+                    .toList();
 
-            for (AnalyticsLog log : window) {
+            // 5. 배치 추가 전후의 세션 수 비교
+            long sessionsBefore =
+                    sessionAggregator.countVisitorSessions(before);
 
-                historyByActor
-                        .computeIfAbsent(
-                                log.getActorKey(),
-                                key -> new ArrayList<>()
-                        )
-                        .add(log);
-            }
+            long sessionsAfter =
+                    sessionAggregator.countVisitorSessions(after);
 
-            // 5. 메모리에서 신규 세션 여부 판단
-            for (AnalyticsLog log : boothLogs) {
+            long delta = sessionsAfter - sessionsBefore;
 
-                LocalDateTime actorSince = log.getCreatedAt()
-                        .minusMinutes(
-                                AnalyticsSessionAggregator
-                                        .VISITOR_SESSION_TIMEOUT_MINUTES
-                        );
-
-                List<AnalyticsLog> actorHistory =
-                        historyByActor.getOrDefault(
-                                log.getActorKey(),
-                                List.of()
-                        );
-
-                // DB와 Java의 시간 정밀도 차이가 영향을
-                // 줄 수 있는 경계값은 기존 조회 방식 사용
-                boolean nearBoundary = actorHistory.stream()
-                        .anyMatch(history ->
-                                !history.getCreatedAt().isBefore(
-                                        actorSince.minusNanos(1000)
-                                )
-                                        && !history.getCreatedAt().isAfter(
-                                        actorSince.plusNanos(1000)
-                                )
-                        );
-
-                boolean newSession;
-
-                if (nearBoundary) {
-                    newSession = isNewBoothSession(log);
-                } else {
-
-                    List<AnalyticsLog> actorWindow =
-                            actorHistory.stream()
-                                    .filter(history ->
-                                            !history.getCreatedAt()
-                                                    .isBefore(actorSince)
-                                    )
-                                    .toList();
-
-                    newSession = isNewSessionFromWindow(
-                            log,
-                            actorWindow
-                    );
-                }
-
-                if (newSession) {
-                    result.merge(boothId, 1, Integer::sum);
-                }
+            // 6. 신규 세션 증가량 반환
+            if (delta > 0) {
+                result.put(
+                        boothId,
+                        Math.toIntExact(delta)
+                );
             }
         }
 
         return result;
     }
+
+
+
 
     // 기존 방식으로 신규 세션 증가량 계산
     private void countIndividually(

@@ -70,7 +70,6 @@ public class EventSessionViewService {
         return isNewSessionFromWindow(newLog, window);
     }
 
-    // 신규: 배치 단위 세션 조회 및 증가량 계산
     @Transactional
     public Map<Long, Integer> countNewEventSessions(
             List<AnalyticsLog> logs
@@ -100,115 +99,59 @@ public class EventSessionViewService {
                     .add(log);
         }
 
-        // 2. 이벤트별 처리
+        // 2. 이벤트별 세션 증가량 계산
         for (Map.Entry<Long, List<AnalyticsLog>> entry
                 : logsByEvent.entrySet()) {
 
             Long eventId = entry.getKey();
             List<AnalyticsLog> eventLogs = entry.getValue();
 
+            // 현재 배치의 방문자 식별자 수집
             Set<String> actorKeys = eventLogs.stream()
                     .map(AnalyticsLog::getActorKey)
                     .collect(Collectors.toSet());
 
-            // DB와 Java의 문자열 비교 차이에 대비
-            if (actorKeys.stream().anyMatch(
-                    key -> !BATCH_ACTOR_KEY.matcher(key).matches()
-            )) {
-                countIndividually(eventLogs, result);
-                continue;
-            }
+            // 현재 배치에 포함된 로그 ID 수집
+            Set<Long> batchLogIds = eventLogs.stream()
+                    .map(AnalyticsLog::getId)
+                    .collect(Collectors.toSet());
 
-            LocalDateTime since = eventLogs.stream()
-                    .map(AnalyticsLog::getCreatedAt)
-                    .min(LocalDateTime::compareTo)
-                    .orElseThrow()
-                    .minusMinutes(
-                            AnalyticsSessionAggregator.VISITOR_SESSION_TIMEOUT_MINUTES
-                    );
-
-            // 3. 여러 방문자의 조회 기록을 한 번에 조회
             List<AnalyticsLog> window =
-                    analyticsLogRepository.findViewLogsByEventActorsSince(
+                    analyticsLogRepository.findViewLogsByEventActors(
                             eventId,
                             actorKeys,
-                            EVENT_VIEW_ACTIONS,
-                            since
+                            EVENT_VIEW_ACTIONS
                     );
 
-            // SQL 문자열 비교 결과가 Java의 키와 다르면
-            // 기존 개별 조회 방식 사용
-            if (window.stream().anyMatch(
-                    log -> !actorKeys.contains(log.getActorKey())
-            )) {
-                countIndividually(eventLogs, result);
-                continue;
-            }
+            // Java의 actorKey 비교 기준으로 조회 대상 제한
+            List<AnalyticsLog> after = window.stream()
+                    .filter(log ->
+                            actorKeys.contains(log.getActorKey())
+                    )
+                    .toList();
 
-            // 4. 조회 기록을 방문자별로 분류
-            Map<String, List<AnalyticsLog>> historyByActor =
-                    new HashMap<>();
+            // 4. 현재 배치 전체를 제외한 기존 기록
+            List<AnalyticsLog> before = after.stream()
+                    .filter(log ->
+                            !batchLogIds.contains(log.getId())
+                    )
+                    .toList();
 
-            for (AnalyticsLog log : window) {
+            // 5. 배치 추가 전후의 세션 수 비교
+            long sessionsBefore =
+                    sessionAggregator.countVisitorSessions(before);
 
-                historyByActor
-                        .computeIfAbsent(
-                                log.getActorKey(),
-                                key -> new ArrayList<>()
-                        )
-                        .add(log);
-            }
+            long sessionsAfter =
+                    sessionAggregator.countVisitorSessions(after);
 
-            // 5. 메모리에서 신규 세션 여부 판단
-            for (AnalyticsLog log : eventLogs) {
+            long delta = sessionsAfter - sessionsBefore;
 
-                LocalDateTime actorSince = log.getCreatedAt()
-                        .minusMinutes(
-                                AnalyticsSessionAggregator
-                                        .VISITOR_SESSION_TIMEOUT_MINUTES
-                        );
-
-                List<AnalyticsLog> actorHistory =
-                        historyByActor.getOrDefault(
-                                log.getActorKey(),
-                                List.of()
-                        );
-
-                // 시간 정밀도 차이가 영향을 줄 수 있는
-                // 경계값에서는 기존 조회 방식 사용
-                boolean nearBoundary = actorHistory.stream()
-                        .anyMatch(history ->
-                                !history.getCreatedAt().isBefore(
-                                        actorSince.minusNanos(1000)
-                                )
-                                        && !history.getCreatedAt().isAfter(
-                                        actorSince.plusNanos(1000)
-                                )
-                        );
-
-                boolean newSession;
-
-                if (nearBoundary) {
-                    newSession = isNewEventSession(log);
-                } else {
-
-                    List<AnalyticsLog> actorWindow =
-                            actorHistory.stream()
-                                    .filter(history ->
-                                            !history.getCreatedAt()
-                                                    .isBefore(actorSince)
-                                    )
-                                    .toList();
-
-                    newSession = isNewSessionFromWindow(
-                            log,
-                            actorWindow
-                    );
-                }
-
-                if (newSession) {
-                    result.merge(eventId, 1, Integer::sum);
-                }
+            // 6. 신규 세션 증가량 반환
+            if (delta > 0) {
+                result.put(
+                        eventId,
+                        Math.toIntExact(delta)
+                );
             }
         }
 
