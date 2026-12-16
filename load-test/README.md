@@ -220,3 +220,60 @@ perf/session-incremental-experiment (cbd8c65)
 - session-repeated-after-db.txt
 
 원본 측정 자료는 로컬 load-test/results에 보관한다.
+
+## 10. 부하 테스트 실행 방법
+
+### 사전 조건
+
+- Java 21
+- Docker 및 MySQL 8.0, MongoDB 7
+- k6
+- 로컬 Spring Boot 서버 (127.0.0.1:8080)
+- 테스트 전용 DB: booster_perf
+- 테스트용 이벤트 및 부스 ID: 1
+- 테스트 환경에서 Rate Limit 비활성화
+- Batch Size: 100
+- Batch Collection Timeout: 1000ms
+- Queue Capacity: 10000
+
+테스트용 이벤트, 부스, 회원 데이터는 사전에 생성해야 한다.
+현재 스크립트의 테스트 대상은 로컬 서버로 고정되어 있다.
+
+### 일반 방문자 부하 테스트
+
+```bash
+k6 run -e RATE=750 -e DURATION=60s load-test/analytics-track.js
+```
+
+각 요청에서 서로 다른 방문자 UUID를 사용한다.
+
+### 동일 방문자 반복 조회 테스트
+
+```bash
+k6 run -e RATE=200 -e DURATION=60s load-test/analytics-track-repeated.js
+```
+
+동일한 방문자의 반복 조회에 대한 세션 집계 정합성을 검증한다.
+
+### 회귀 테스트
+
+```bash
+./gradlew test --tests "*AnalyticsSessionRegressionTest"
+```
+
+### 데이터 초기화 주의사항
+
+reset.sql은 로컬 테스트 전용 DB의 로그를 삭제하고
+조회수 및 세션 카운터를 초기화하는 스크립트다.
+
+이전 배치 처리가 모두 완료된 이후에만 실행해야 하며,
+운영 DB에서는 절대 실행하지 않는다.
+
+현재 k6 스크립트는 최종 테스트 버전이며,
+초기 측정 당시와 VU 설정 등 일부 조건이 다를 수 있다.
+
+## 11. 측정 근거
+
+주요 측정 결과를 evidence/summary.txt에 별도로 보관한다.
+HTTP 응답 시간은 DB 저장 완료 시간을 의미하지 않는다.
+전체 HTTP 통계에는 CSRF 발급 요청도 포함된다.
