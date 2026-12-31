@@ -226,3 +226,7 @@ analytics:
   track:
     flush-ms: ${ANALYTICS_TRACK_FLUSH_MS:1000}
     batch-size: ${ANALYTICS_TRACK_BATCH_SIZE:100}
+    queue-capacity: ${ANALYTICS_TRACK_QUEUE_CAPACITY:10000}
+    max-attempts: ${ANALYTICS_TRACK_MAX_ATTEMPTS:3}
+    retry-delay-ms: ${ANALYTICS_TRACK_RETRY_DELAY_MS:1000}
+    dead-letter-directory: ${ANALYTICS_TRACK_DEAD_LETTER_DIRECTORY:var/analytics/dead-letter}

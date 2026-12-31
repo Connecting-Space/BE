@@ -3,6 +3,10 @@ services:
     image: 577638366670.dkr.ecr.ap-northeast-2.amazonaws.com/connecting-space-back:latest
     container_name: connecting-space-back
     restart: unless-stopped
+    # 애플리케이션은 drain 완료까지 대기한다. 외부 강제 종료 유예도 충분히 확보한다.
+    stop_grace_period: ${APP_STOP_GRACE_PERIOD:-5m}
+    volumes:
+      - analytics_dead_letters:/app/var/analytics/dead-letter
 
     # Nginx가 Lightsail 호스트에 설치되어 있다고 가정
     # 외부 인터넷에 8080을 직접 노출하지 않고 localhost에서만 접근
@@ -17,6 +21,11 @@ services:
       # ---------- JVM ----------
       # Lightsail 2GB 기준
       JAVA_TOOL_OPTIONS: "-Xms256m -Xmx640m"
+
+      # 실패 배치는 컨테이너 교체 이후에도 보존한다. 자동 재처리하지 않는다.
+      ANALYTICS_TRACK_DEAD_LETTER_DIRECTORY: /app/var/analytics/dead-letter
+      ANALYTICS_TRACK_MAX_ATTEMPTS: ${ANALYTICS_TRACK_MAX_ATTEMPTS:-3}
+      ANALYTICS_TRACK_RETRY_DELAY_MS: ${ANALYTICS_TRACK_RETRY_DELAY_MS:-1000}
 
       # ---------- Server ----------
       SERVER_PORT: ${SERVER_PORT:-8080}
@@ -111,3 +120,4 @@ services:
 
 volumes:
   mysql_data:
+  analytics_dead_letters:

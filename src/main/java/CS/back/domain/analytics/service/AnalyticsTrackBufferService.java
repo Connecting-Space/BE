@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 public class AnalyticsTrackBufferService {
 
     private final AnalyticsTrackBatchProcessor batchProcessor;
+    private final AnalyticsDeadLetterStore deadLetterStore;
 
     @Value("${analytics.track.batch-size:100}")
     private int batchSize;
@@ -32,11 +34,19 @@ public class AnalyticsTrackBufferService {
     @Value("${analytics.track.queue-capacity:10000}")
     private int queueCapacity;
 
+    @Value("${analytics.track.max-attempts:3}")
+    private int maxAttempts;
+
+    @Value("${analytics.track.retry-delay-ms:1000}")
+    private long retryDelayMs;
+
     private BlockingQueue<AnalyticsTrackCommand> queue;
 
     private Thread worker;
 
     private volatile boolean accepting;
+
+    private volatile boolean drained;
 
     private final Object admissionLock = new Object();
 
@@ -45,13 +55,15 @@ public class AnalyticsTrackBufferService {
      */
     @PostConstruct
     public void start() {
-        if (batchSize <= 0 || flushMs <= 0 || queueCapacity <= 0) {
+        if (batchSize <= 0 || flushMs <= 0 || queueCapacity <= 0
+                || maxAttempts <= 0 || retryDelayMs < 0) {
             throw new IllegalArgumentException(
                     "Invalid analytics buffer configuration"
             );
         }
 
         queue = new LinkedBlockingQueue<>(queueCapacity);
+        drained = false;
         accepting = true;
 
         worker = new Thread(
@@ -112,7 +124,11 @@ public class AnalyticsTrackBufferService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
-            if (!batch.isEmpty() || !queue.isEmpty()) {
+            synchronized (admissionLock) {
+                accepting = false;
+            }
+            drained = batch.isEmpty() && queue.isEmpty();
+            if (!drained) {
                 log.error(
                         "Analytics worker stopped with pending events. batch={}, queue={}",
                         batch.size(), queue.size()
@@ -161,36 +177,60 @@ public class AnalyticsTrackBufferService {
     }
 
     /**
-     * DB 저장 실패 시 현재 배치를 유지하고 재시도한다.
+     * 일시적 실패만 한도 내 재시도하고, 영구 실패·한도 초과 배치는 격리한다.
      */
     private void processBatchWithRetry(
             List<AnalyticsTrackCommand> batch
     ) throws InterruptedException {
 
-        while (!Thread.currentThread().isInterrupted()) {
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 batchProcessor.processBatch(batch);
                 return;
 
             } catch (RuntimeException ex) {
                 log.warn(
-                        "Analytics batch flush failed. batchSize={}, reason={}",
+                        "Analytics batch flush failed. batchSize={}, attempt={}, failureType={}",
                         batch.size(),
-                        ex.getMessage()
+                        attempt,
+                        ex.getClass().getSimpleName()
                 );
 
-                Thread.sleep(1000);
+                if (ex instanceof NonTransientDataAccessException
+                        || ex instanceof IllegalArgumentException
+                        || attempt == maxAttempts) {
+                    quarantine(batch, ex, attempt);
+                    return;
+                }
+                Thread.sleep(retryDelayMs);
             }
         }
+    }
 
-        throw new InterruptedException(
-                "Analytics batch worker interrupted"
-        );
+    private void quarantine(List<AnalyticsTrackCommand> batch, RuntimeException failure, int attempts)
+            throws InterruptedException {
+        List<AnalyticsTrackCommand> snapshot = List.copyOf(batch);
+        while (true) {
+            try {
+                var path = deadLetterStore.store(snapshot, failure, attempts);
+                log.error("Analytics batch quarantined. batchSize={}, file={}", batch.size(), path);
+                return;
+            } catch (RuntimeException storageFailure) {
+                // DB와 격리 저장소가 모두 실패하면 접수를 차단하고 배치를 메모리에 유지한다.
+                // 저장소 복구 전에는 성공적인 drain/종료로 처리하지 않는다.
+                synchronized (admissionLock) {
+                    accepting = false;
+                }
+                log.error("Analytics dead-letter storage unavailable; admission stopped. batchSize={}",
+                        batch.size(), storageFailure);
+                Thread.sleep(Math.max(1, retryDelayMs));
+            }
+        }
     }
 
     /**
      * 서버 종료 시 신규 이벤트 적재를 중단하고
-     * 남은 이벤트의 저장 완료를 기다린다.
+     * 남은 이벤트가 DB 또는 격리 저장소에 반영될 때까지 기다린다.
      */
     @PreDestroy
     public void stop() {
@@ -203,26 +243,25 @@ public class AnalyticsTrackBufferService {
             return;
         }
 
-        try {
-            worker.join(15000);
-
-            if (worker.isAlive()) {
-                log.warn(
-                        "Analytics worker shutdown timed out. pending={}",
-                        queue.size()
-                );
-
-                worker.interrupt();
-                worker.join(1000);
+        boolean interrupted = false;
+        while (worker.isAlive()) {
+            try {
+                worker.join();
+            } catch (InterruptedException e) {
+                // 종료 호출자의 interrupt도 접수된 이벤트를 버리는 이유가 되지 않는다.
+                interrupted = true;
             }
-
-        } catch (InterruptedException e) {
-            worker.interrupt();
+        }
+        if (interrupted) {
             Thread.currentThread().interrupt();
         }
 
+        if (!drained) {
+            throw new IllegalStateException("Analytics worker stopped before accepted events were drained");
+        }
+
         log.info(
-                "Analytics worker shutdown requested. pending={}, alive={}",
+                "Analytics worker drained and stopped. pending={}, alive={}",
                 queue.size(),
                 worker.isAlive()
         );

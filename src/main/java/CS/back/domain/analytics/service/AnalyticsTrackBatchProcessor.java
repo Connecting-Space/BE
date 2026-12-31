@@ -126,6 +126,8 @@ public class AnalyticsTrackBatchProcessor {
     private AnalyticsLog toEntity(AnalyticsTrackCommand command) {
         AnalyticsLog log = new AnalyticsLog();
 
+        log.recordOccurrence(command.occurredAt());
+
         log.setEventId(command.eventId());
         log.setBoothId(command.boothId());
         log.setMemberId(command.memberId());
