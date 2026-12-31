@@ -115,6 +115,18 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
     @Query("update Booth b set b.visitorsCount = b.visitorsCount + 1 where b.id = :id")
     int increaseVisitorsCount(@Param("id") Long id);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booth b
+    set b.viewCount = coalesce(b.viewCount, 0) + :delta,
+        b.visitorsCount = b.visitorsCount + :delta
+    where b.id = :boothId
+""")
+    int increaseViewAndVisitorsCount(
+            @Param("boothId") Long boothId,
+            @Param("delta") int delta
+    );
+
     Boolean existsByIdAndOwnerId(Long boothId, Long ownerId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -176,6 +188,17 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
         where b.id = :boothId
     """)
     int incrementCooldownViewCount(@Param("boothId") Long boothId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+    update Booth b
+    set b.cooldownViewCount = coalesce(b.cooldownViewCount, 0) + :delta
+    where b.id = :boothId
+""")
+    int increaseCooldownViewCount(
+            @Param("boothId") Long boothId,
+            @Param("delta") int delta
+    );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

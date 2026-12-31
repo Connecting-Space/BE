@@ -1,0 +1,50 @@
+===== HTTP LOAD TEST =====
+
+===== baseline-200rps =====
+    http_req_duration..............: avg=18.92ms min=142µs    med=691.5µs  max=1.71s p(90)=1.67ms p(95)=3.49ms p(99)=786.64ms
+    http_req_failed................: 0.00%  0 out of 11944
+    dropped_iterations.............: 58     0.96636/s
+    iterations.....................: 11943  198.986779/s
+
+===== baseline-200rps-repeat =====
+    http_req_duration..............: avg=27.5ms  min=124µs med=801µs  max=2.12s p(90)=1.7ms  p(95)=3.1ms  p(99)=1.14s
+    http_req_failed................: 0.00%  0 out of 11931
+    dropped_iterations.............: 71     1.182165/s
+    iterations.....................: 11930  198.637087/s
+
+===== phase1-200rps =====
+    http_req_duration..............: avg=965.58µs min=163µs    med=763µs    max=38.01ms p(90)=1.49ms p(95)=1.91ms p(99)=5.15ms
+    http_req_failed................: 0.00%  0 out of 12002
+    dropped_iterations.............: 0      0/s
+    iterations.....................: 12001  199.951316/s
+
+===== phase1-200rps-repeat =====
+    http_req_duration..............: avg=808.92µs min=121µs    med=636µs    max=41.47ms p(90)=1.2ms  p(95)=1.39ms p(99)=3.64ms
+    http_req_failed................: 0.00%  0 out of 12002
+    dropped_iterations.............: 0      0/s
+    iterations.....................: 12001  199.850621/s
+
+===== session-fix-750rps =====
+    http_req_duration..............: avg=552.05µs min=112µs   med=320µs    max=70.81ms p(90)=727µs    p(95)=984µs  p(99)=3.54ms
+    http_req_failed................: 0.00% 0 out of 45002
+    dropped_iterations.............: 0     0/s
+    iterations.....................: 45001 749.745346/s
+
+===== JFR BEFORE =====
+344
+
+===== JFR AFTER =====
+0
+
+===== FINAL DB RESULT =====
+Test finished: 2026-12-16 13:40:43 KST
+checked_at	total_logs	unique_actors	booth_views	booth_visitors	booth_sessions	event_sessions
+2026-12-16 04:41:22.637314	45001	45001	45001	45001	45001	45001
+
+===== REPEATED VISITOR BEFORE =====
+total_logs	unique_actors	booth_views	booth_visitors	booth_sessions	event_sessions
+501	1	501	501	0	0
+
+===== REPEATED VISITOR AFTER =====
+total_logs	unique_actors	booth_views	booth_visitors	booth_sessions	event_sessions
+501	1	501	501	1	1

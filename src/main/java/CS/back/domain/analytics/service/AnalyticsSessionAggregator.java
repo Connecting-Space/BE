@@ -113,11 +113,15 @@ public class AnalyticsSessionAggregator {
                 continue;
             }
             String sameSecondKey =
-                    log.getActionType().name()
+                    log.getActorKey()
+                            + "|"
+                            + log.getActionType().name()
                             + "|"
                             + burstKey
                             + "|"
-                            + log.getCreatedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+                            + log.getCreatedAt().truncatedTo(
+                            java.time.temporal.ChronoUnit.SECONDS
+                    );
             if (sameSecondTarget.containsKey(sameSecondKey)) {
                 continue;
             }

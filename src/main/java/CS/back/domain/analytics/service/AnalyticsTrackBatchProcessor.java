@@ -10,7 +10,9 @@ import CS.back.domain.booth.service.BoothSessionViewService;
 import CS.back.domain.event.repository.EventRepository;
 import CS.back.domain.event.service.EventSessionViewService;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,28 +34,100 @@ public class AnalyticsTrackBatchProcessor {
         }
 
         List<AnalyticsLog> logs = new ArrayList<>(commands.size());
+
         for (AnalyticsTrackCommand command : commands) {
             logs.add(toEntity(command));
         }
 
+        // 1. Analytics 로그 저장
         List<AnalyticsLog> saved = analyticsLogRepository.saveAll(logs);
+
+        Map<Long, Integer> boothViewCounts = new LinkedHashMap<>();
+        Map<Long, Integer> eventViewCounts = new LinkedHashMap<>();
+
+        // 2. 대상별 일반 조회수 합산
         for (AnalyticsLog log : saved) {
-            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW && log.getBoothId() != null) {
-                boothRepository.incrementViewCount(log.getBoothId());
-                boothRepository.increaseVisitorsCount(log.getBoothId());
-                boothSessionViewService.recordBoothViewIfNewSession(log);
+
+            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
+                    && log.getBoothId() != null) {
+
+                boothViewCounts.merge(
+                        log.getBoothId(), 1, Integer::sum
+                );
             }
-            if (log.getActionType() == AnalyticsActionType.EVENT_VIEW && log.getEventId() != null) {
-                eventRepository.incrementViewCount(log.getEventId());
+
+            if (log.getActionType() == AnalyticsActionType.EVENT_VIEW
+                    && log.getEventId() != null) {
+
+                eventViewCounts.merge(
+                        log.getEventId(), 1, Integer::sum
+                );
             }
-            if (log.getEventId() != null) {
-                eventSessionViewService.recordEventViewIfNewSession(log);
+        }
+
+        // 3. 일반 카운트 일괄 UPDATE
+        for (AnalyticsLog log : saved) {
+
+            if (log.getActionType() == AnalyticsActionType.BOOTH_VIEW
+                    && log.getBoothId() != null) {
+
+                Long boothId = log.getBoothId();
+                Integer delta = boothViewCounts.remove(boothId);
+
+                if (delta != null) {
+                    boothRepository.increaseViewAndVisitorsCount(
+                            boothId, delta
+                    );
+                }
             }
+
+            if (log.getActionType() == AnalyticsActionType.EVENT_VIEW
+                    && log.getEventId() != null) {
+
+                Long eventId = log.getEventId();
+                Integer delta = eventViewCounts.remove(eventId);
+
+                if (delta != null) {
+                    eventRepository.increaseViewCount(
+                            eventId, delta
+                    );
+                }
+            }
+        }
+
+        // 4. 배치 단위 세션 일괄 SELECT 및 증가량 집계
+        Map<Long, Integer> boothSessionCounts =
+                boothSessionViewService.countNewBoothSessions(saved);
+
+        Map<Long, Integer> eventSessionCounts =
+                eventSessionViewService.countNewEventSessions(saved);
+
+        // 5. 부스 세션 카운트 일괄 UPDATE
+        for (Map.Entry<Long, Integer> entry
+                : boothSessionCounts.entrySet()) {
+
+            boothRepository.increaseCooldownViewCount(
+                    entry.getKey(),
+                    entry.getValue()
+            );
+        }
+
+        // 6. 이벤트 세션 카운트 일괄 UPDATE
+        for (Map.Entry<Long, Integer> entry
+                : eventSessionCounts.entrySet()) {
+
+            eventRepository.increaseCooldownViewCount(
+                    entry.getKey(),
+                    entry.getValue()
+            );
         }
     }
 
     private AnalyticsLog toEntity(AnalyticsTrackCommand command) {
         AnalyticsLog log = new AnalyticsLog();
+
+        log.recordOccurrence(command.occurredAt());
+
         log.setEventId(command.eventId());
         log.setBoothId(command.boothId());
         log.setMemberId(command.memberId());
@@ -62,7 +136,13 @@ public class AnalyticsTrackBatchProcessor {
         log.setTargetKey(normalize(command.targetKey()));
         log.setActorKey(command.actorKey());
         log.setClientIp(normalize(command.clientIp()));
-        log.setDeviceType(command.deviceType() != null ? command.deviceType() : AnalyticsDeviceType.UNKNOWN);
+
+        log.setDeviceType(
+                command.deviceType() != null
+                        ? command.deviceType()
+                        : AnalyticsDeviceType.UNKNOWN
+        );
+
         return log;
     }
 
@@ -70,7 +150,9 @@ public class AnalyticsTrackBatchProcessor {
         if (value == null) {
             return null;
         }
+
         String trimmed = value.trim();
+
         return trimmed.isEmpty() ? null : trimmed;
     }
 }

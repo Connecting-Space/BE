@@ -30,6 +30,11 @@ public abstract class BaseTimeEntity {
     @Column(name = "deleted_at", nullable = true)
     private LocalDateTime deletedAt;
 
+    /** 비동기 수집 엔티티가 접수 시각을 created_at으로 보존할 때만 사용한다. */
+    protected void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
     public boolean isDeleted() {
         return deletedAt != null;
     }

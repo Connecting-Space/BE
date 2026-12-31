@@ -9,7 +9,12 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import java.time.LocalDateTime;
+import java.util.Objects;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -60,4 +65,21 @@ public class AnalyticsLog extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "device_type", length = 20)
     private AnalyticsDeviceType deviceType;
+
+    @Transient
+    @Setter(AccessLevel.NONE)
+    private LocalDateTime occurredAt;
+
+    public void recordOccurrence(LocalDateTime occurredAt) {
+        this.occurredAt = Objects.requireNonNull(occurredAt, "occurredAt is required");
+        setCreatedAt(occurredAt);
+    }
+
+    /** AuditingEntityListener 호출 뒤 DB 저장 시각 대신 원래 접수 시각을 복원한다. */
+    @PrePersist
+    private void preserveOccurrenceTime() {
+        if (occurredAt != null) {
+            setCreatedAt(occurredAt);
+        }
+    }
 }
