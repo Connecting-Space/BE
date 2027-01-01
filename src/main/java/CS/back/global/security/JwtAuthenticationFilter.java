@@ -1,28 +1,25 @@
+
 package CS.back.global.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+@Slf4j
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
-
-//    private static final List<String> EXCLUDE_URLS = List.of(
-//            "/api/anon-likes",
-//            "/api/anon-comments",
-//            "/api/anon-ratings"
-//    );
 
     @Override
     protected void doFilterInternal(
@@ -32,35 +29,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
 
         String requestURI = request.getRequestURI();
-//
-//        // permitAll 경로는 JWT 검사 스킵
-//        if (EXCLUDE_URLS.stream().anyMatch(requestURI::startsWith)) {
-//            filterChain.doFilter(request, response);
-//            return;
-//        }
-
         String method = request.getMethod();
 
-        System.out.println("=== JWT Filter 실행 ===");
-        System.out.println("URI: " + requestURI);
-        System.out.println("Method: " + method);
+        log.debug("=== JWT Filter 실행 ===");
+        log.debug("URI: {}", requestURI);
+        log.debug("Method: {}", method);
 
         try {
-            // 1. Authorization 헤더에서 토큰 추출
+            // 1. Authorization 헤더 또는 쿠키에서 토큰 추출
             String token = resolveToken(request);
-            System.out.println("추출된 토큰: " + (token != null ? "EXISTS" : "NULL"));
+
+            log.debug("추출된 토큰: {}", token != null ? "EXISTS" : "NULL");
 
             // 2. 토큰이 존재하고 유효하면
             if (StringUtils.hasText(token)) {
                 boolean isValid = jwtTokenProvider.validateToken(token);
-                System.out.println("토큰 유효성: " + isValid);
+
+                log.debug("토큰 유효성: {}", isValid);
 
                 if (isValid) {
                     // 사용자 ID와 Role 추출
                     Long memberId = jwtTokenProvider.getMemberIdFromToken(token);
                     String role = jwtTokenProvider.getRoleFromToken(token);
 
-                    System.out.println("사용자 ID: " + memberId + ", Role: " + role);
+                    log.debug("사용자 ID: {}, Role: {}", memberId, role);
 
                     // 3. 인증 객체 생성
                     UsernamePasswordAuthenticationToken authentication =
@@ -70,45 +62,52 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     jwtTokenProvider.getAuthorities(role)
                             );
 
-                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    authentication.setDetails(
+                            new WebAuthenticationDetailsSource()
+                                    .buildDetails(request)
+                    );
 
                     // 4. SecurityContext에 인증 객체 저장
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
-                    System.out.println("인증 성공!");
+                    SecurityContextHolder.getContext()
+                            .setAuthentication(authentication);
+
+                    log.debug("인증 성공!");
                 } else {
-                    System.out.println("토큰이 유효하지 않음");
+                    log.debug("토큰이 유효하지 않음");
                 }
             } else {
-                System.out.println("토큰이 없음");
+                log.debug("토큰이 없음");
             }
         } catch (Exception e) {
-            System.out.println("JWT 필터 예외 발생: " + e.getMessage());
-            e.printStackTrace();
+            log.warn("JWT 필터 예외 발생", e);
             SecurityContextHolder.clearContext();
         }
 
-        System.out.println("다음 필터로 진행");
+        log.debug("다음 필터로 진행");
+
         // 5. 다음 필터로 요청 전달
         filterChain.doFilter(request, response);
     }
 
     /**
-     * 요청 헤더에서 및 쿠키에서 JWT 토큰을 추출
+     * 요청 헤더 및 쿠키에서 JWT 토큰을 추출한다.
      */
-    private String resolveToken(HttpServletRequest request){
+    private String resolveToken(HttpServletRequest request) {
         String bearerToken = request.getHeader("Authorization");
-        if(StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
+
+        if (StringUtils.hasText(bearerToken)
+                && bearerToken.startsWith("Bearer ")) {
             return bearerToken.substring(7);
         }
 
-        if(request.getCookies()!=null) {
-            for(jakarta.servlet.http.Cookie cookie : request.getCookies()) {
-                if("accessToken".equals(cookie.getName())){
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if ("accessToken".equals(cookie.getName())) {
                     return cookie.getValue();
                 }
             }
         }
+
         return null;
     }
-
 }
