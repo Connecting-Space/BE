@@ -185,7 +185,7 @@ public class SecurityConfig {
                 "https://booster.io.kr",
                 "https://www.booster.io.kr",
                 "https://app.connecting-space-back.cloud",
-                "https://booster.connecting-space-booster.workers.dev",
+                "https://booster.connecting-space-booster.workers.dev"
         ));
 
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
